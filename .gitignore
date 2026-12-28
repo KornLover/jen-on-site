@@ -1,0 +1,10 @@
+# ── Things that must never be published or committed ──
+*.log
+__pycache__/
+*.pyc
+venv/
+.env
+
+# ── Local scratch / editor noise ──
+*.swp
+.DS_Store
