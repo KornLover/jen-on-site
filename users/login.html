@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Log In — jen-on.top</title>
+    <link rel="stylesheet" href="/main.css" />
+  </head>
+  <body>
+    <nav class="nav-bar">
+      <a class="nav-bar__link" href="/">Posts</a>
+      <a class="nav-bar__link" href="/signup.html">Sign Up</a>
+    </nav>
+
+    <h1>Welcome back</h1>
+
+    <form class="login-form" method="post" action="/api/login">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" required autocomplete="username" />
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password" />
+      <button type="submit">Log In</button>
+    </form>
+
+    <p id="result" class="login-result"></p>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const box = document.getElementById("result");
+      if (params.has("error")) {
+        box.textContent = "Wrong username or password.";
+        box.classList.add("login-result--bad");
+      }
+      if (params.has("loggedout")) {
+        box.textContent = "You've been logged out. See you soon!";
+      }
+    </script>
+  </body>
+</html>

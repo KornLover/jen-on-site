@@ -1,0 +1,14 @@
+.profile-name {
+  height: fit-content;
+  width: fit-content;
+  color: #FFD0AD;
+  text-shadow: -1px 1px 1px black;
+  background: #FFFAAD;
+  border-radius: 9999px;
+  margin: 15px;
+  padding: 10px;
+  outline: 2px solid #FFBD8A;
+  box-shadow: -5px 5px 5px 0 #856A69;
+}
+.profile-name::after {
+}

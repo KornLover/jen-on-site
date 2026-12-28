@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Sign Up — jen-on.top</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jacquard+12&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/guests/main.css" />
+  </head>
+  <body>
+
+    <div class="page-title">Join the <jult-speak>Jult</jult-speak></div>
+
+    <!-- The form IS the whole frontend: it POSTs the field named
+         "username" to /api/signup, and the API redirects back here
+         with the result in the URL. -->
+    <form class="signup-form" method="post" action="/api/signup">
+      <div class="username">
+        <label for="username">Pick a username</label>
+        <input
+          id="username"
+          name="username"
+          type="text"
+          minlength="2"
+          maxlength="25"
+          required
+          autocomplete="off"
+          placeholder="letters, numbers, _ and - only"
+        />
+
+      <div class="password">
+        <label for="password">Choose a password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          minlength="8"
+          required
+          autocomplete="new-password"
+          placeholder="8+ characters"
+        />
+      </div>
+    
+      <button type="submit">Sign Up</button>
+    </form>
+
+    <!-- Result box: a few lines of JS read the query string the API
+         redirected back with and translate it into a human message. -->
+    <p id="result" class="signup-result"></p>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const box = document.getElementById("result");
+      const messages = {
+        length: "Username must be 2–25 characters.",
+        chars: "Only letters, numbers, _ and - are allowed.",
+        taken: "That username is already taken!",
+        password: "Password must be at least 8 characters.",
+      };
+      if (params.get("success")) {
+        box.textContent =
+          "Welcome, " + params.get("username") + "! Your user id is #" +
+          params.get("user_id") + ".";
+        box.classList.add("signup-result--ok");
+      } else if (params.has("error")) {
+        box.textContent = messages[params.get("error")] || "Something went wrong.";
+        box.classList.add("signup-result--bad");
+      }
+    </script>
+  </body>
+</html>

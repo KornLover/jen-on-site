@@ -1,0 +1,99 @@
+h1 {
+  margin: 10px;
+}
+body { 
+  background: #FFADB2; 
+  color: #FFFAAD;
+}
+.video-player {
+  margin: 25px;
+  border-radius: 30px;
+  overflow: hidden;   /* clips the video's corners to match the radius */
+}
+.video-player video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;     /* kills the tiny baseline gap under the video */
+}
+hr {
+  border: none;
+  height: 5px;
+  width: fi
+  background: #FFD0AD;
+}
+.nav-bar {
+  margin: 15px;
+  padding: 10px;
+  background: #FFFAAD;
+  border-radius: 9999px;
+  outline: 2px solid #FFBD8A;
+  box-shadow: -5px 5px 5px 0 #856A69;
+}
+.nav-bar__link {
+  font-size: 25px;
+  text-shadow: -1px 1px 1px black;
+  -webkit-text-stroke: 1px #FFBD8A;
+  margin: 15px;
+  color: #FFD0AD;
+}
+.nav-bar__link:active {
+  font-size: 24px;
+  text-shadow: 1px -1px 1px black;
+  -webkit-text-stroke: 1px #FFBD8A;
+  margin: 16px;
+  color: #FFD0AD;
+}
+.page-title {
+  margin: 25px;
+  font-size: 48px;
+  font-weight: bold;
+  color: #FFFAAD;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.page-title::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 5px;
+  background-color: 
+}
+wspr {
+  margin: 25px;
+  font-size: 15px;
+  color: #FFD0AD;
+  -webkit-text-fill-color: rgb(0 0 0 / 10%);
+}
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 15px 25px;
+}
+.user-chip__status {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #747f8d;              /* grey = offline, the default */
+  box-shadow: 0 0 0 3px #FFADB2;    /* ring matches the page background */
+}
+.user-chip__status--online {
+  background: #43b581;
+  animation: pulse 2s ease-in-out infinite;
+}
+.user-chip__status--away { background: #faa61a; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px #FFADB2; }
+  50%      { box-shadow: 0 0 0 3px #FFADB2, 0 0 8px 2px #43b581; }
+}
+.user-chip__name {
+  font-size: 20px;
+  font-weight: bold;
+  text-shadow: -1px 1px 1px black;
+}
+wspr::before {
+  content: "pssst! - ";
+  font-style: italic;
+  font-weight: bold;
+  -webkit-text-fill-color: rgb(0 0 0 / 10%);
+}

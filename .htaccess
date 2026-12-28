@@ -1,0 +1,39 @@
+# ── Force HTTPS for anything that reaches the origin directly ──
+# (Cloudflare already redirects at the edge, so this only fires for
+#  direct IP requests. Safe to keep, cheap to run.)
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# ── Canonical host: redirect www → bare domain ──
+RewriteCond %{HTTP_HOST} ^www\.jen-on\.top$ [NC]
+RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
+
+# Guest gate: no session cookie -> guest area
+# (comment notes: /guests/ excluded to prevent loops; signup/login/api
+#  and static assets stay public)
+RewriteCond %{HTTP_COOKIE} !jen_session=
+RewriteCond %{REQUEST_URI} !^/guests/
+RewriteCond %{REQUEST_URI} !^/signup.html
+RewriteCond %{REQUEST_URI} !^/login.html
+RewriteCond %{REQUEST_URI} !^/api/
+RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
+RewriteRule ^ /guests/posts.html [L,R=302]
+
+# ── Security headers ──
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+# ── Hide files that shouldn't be served ──
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# ── Let CSS/JS edits show up fast (edge caches them only 5 minutes) ──
+<FilesMatch "\.(css|js)$">
+    Header set Cache-Control "max-age=300"
+</FilesMatch>
+
+# ── Custom error page (optional — create the file too) ──
+#ErrorDocument 404 /404.html
