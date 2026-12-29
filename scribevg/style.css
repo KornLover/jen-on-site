@@ -2,15 +2,15 @@
    ScribeVG — rounded flat-pane design (novelWriter inspired)
    ═══════════════════════════════════════════════════════════ */
 :root {
-  --bg: #eef1f6;
-  --pane-bg: #f7f9fc;
-  --pane-border: #dfe6f0;
-  --ink: #243044;
-  --ink-soft: #6b7a90;
-  --accent: #e8998d;
-  --accent-strong: #d97c6d;
-  --accent-soft: #fdeae6;
-  --focus: #8fb8f0;
+  --bg:           var(--color-red-100);
+  --pane-bg:      var(--color-red-50);
+  --pane-border:  var(--color-red-200);
+  --ink:          var(--color-black-950);
+  --ink-soft:     #856A69;
+  --accent:       var(--color-pink-600);
+  --accent-strong:var(--color-pink-800);
+  --accent-soft:  var(--color-pink-50);
+  --focus:        var(--color-violet-300);
   --radius: 14px;
   --radius-sm: 9px;
   --shadow: 0 1px 2px rgba(36,48,68,.05), 0 4px 16px rgba(36,48,68,.06);
