@@ -22,6 +22,14 @@ RewriteCond %{REQUEST_URI} !^/api/
 RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
 
+# Landing for cookie-carrying visitors: Apache can only check cookie
+# PRESENCE, not session validity — so hand the root to gate.php, which
+# validates the session and routes:
+#   valid session -> /users/home.html
+#   stale/invalid -> /guests/posts.html
+RewriteCond %{HTTP_COOKIE} jen_session=
+RewriteRule ^$ /gate.php [L]
+
 # ── Security headers ──
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "SAMEORIGIN"
