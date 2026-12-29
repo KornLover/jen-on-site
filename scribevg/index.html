@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScribeVG — Illustrated Book Studio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23e8998d'/><path d='M7 8h7M7 12h10M7 16h5' stroke='%23fff' stroke-width='2' stroke-linecap='round'/></svg>">
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ══════════ Top bar ══════════ -->
+  <header class="topbar glass">
+    <div class="topbar__brand">
+      <span class="logo">✒️</span>
+      <div class="brand-text">
+        <strong>ScribeVG</strong>
+        <span id="projectName" class="project-name" contenteditable spellcheck="false">Untitled Book</span>
+      </div>
+    </div>
+    <div class="topbar__actions">
+      <button class="btn btn--ghost" id="btnSave" title="Save now (Ctrl+S)">💾 Save</button>
+      <button class="btn btn--ghost" id="btnExport" title="Export standalone HTML book">📦 Export Book</button>
+      <button class="btn btn--primary" id="btnNewIll" title="New SVG illustration (Ctrl+I)">＋ Illustration</button>
+      <span class="autosave-dot" id="saveDot" title="All changes saved">●</span>
+    </div>
+  </header>
+
+  <!-- ══════════ Workarea: 3 resizable panes ══════════ -->
+  <main class="workarea">
+
+    <!-- ── Left: book tree ── -->
+    <aside class="pane pane--left" id="paneTree">
+      <div class="pane__header">
+        <h2>📖 Book</h2>
+        <button class="icon-btn" id="btnAddPage" title="New page">＋</button>
+      </div>
+      <div class="pane__body">
+        <div class="section">
+          <div class="section__head"><span>Pages</span><button class="icon-btn" id="btnAddPage2">＋</button></div>
+          <ul class="tree" id="pageList"></ul>
+        </div>
+        <div class="section">
+          <div class="section__head"><span>Characters</span><button class="icon-btn" id="btnAddChar">＋</button></div>
+          <ul class="tree" id="charList"></ul>
+        </div>
+        <div class="section">
+          <div class="section__head"><span>World</span><button class="icon-btn" id="btnAddWorld">＋</button></div>
+          <ul class="tree" id="worldList"></ul>
+        </div>
+      </div>
+      <footer class="pane__footer">
+        <span id="statsLine">0 pages · 0 words</span>
+      </footer>
+    </aside>
+
+    <div class="gutter" data-gutter="left"></div>
+
+    <!-- ── Center: editor ── -->
+    <section class="pane pane--center" id="paneEditor">
+      <div class="pane__header">
+        <h2 id="pageTitle">Page 1</h2>
+        <div class="toolbar" id="formatBar">
+          <button class="fmt" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+          <button class="fmt" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+          <button class="fmt" data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+          <span class="sep"></span>
+          <button class="fmt" data-block="h1" title="Heading 1">H1</button>
+          <button class="fmt" data-block="h2" title="Heading 2">H2</button>
+          <button class="fmt" data-block="p" title="Body text">¶</button>
+          <button class="fmt" data-block="blockquote" title="Quote">❝</button>
+          <span class="sep"></span>
+          <button class="fmt" data-cmd="insertUnorderedList" title="Bullet list">•—</button>
+          <button class="fmt" data-cmd="insertOrderedList" title="Numbered list">1.</button>
+          <span class="sep"></span>
+          <button class="fmt" data-align="left" title="Align left">⇤</button>
+          <button class="fmt" data-align="center" title="Center">↔</button>
+          <span class="sep"></span>
+          <button class="fmt" id="btnInsertSelected" title="Insert selected illustration into text">🖼️ Insert SVG</button>
+        </div>
+      </div>
+      <div class="pane__body editor-scroll">
+        <div id="editor" class="editor" contenteditable="true" spellcheck="true"></div>
+      </div>
+      <footer class="pane__footer">
+        <span id="pageMeta">0 words · 0 chars</span>
+        <span id="lastSaved">—</span>
+      </footer>
+    </section>
+
+    <div class="gutter" data-gutter="right"></div>
+
+    <!-- ── Right: inspector (gallery + SVG editor) ── -->
+    <aside class="pane pane--right" id="paneInspector">
+      <div class="pane__header pane__header--tabs">
+        <button class="tab active" data-tab="gallery">🖼️ Gallery</button>
+        <button class="tab" data-tab="svg">✏️ SVG Editor</button>
+      </div>
+
+      <!-- Gallery tab -->
+      <div class="pane__body" id="tab-gallery">
+        <p class="hint">Illustrations for this page. Click to edit, double-click name to rename.</p>
+        <div id="illList" class="ill-list"></div>
+      </div>
+
+      <!-- SVG editor tab -->
+      <div class="pane__body" id="tab-svg" hidden>
+        <div id="svgEditorMount"></div>
+      </div>
+
+      <footer class="pane__footer pane__footer--right">
+        <button class="btn btn--ghost" id="btnBackToGallery" hidden>← Back to Gallery</button>
+      </footer>
+    </aside>
+
+  </main>
+</div>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script src="svg-editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
