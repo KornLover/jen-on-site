@@ -14,8 +14,10 @@ RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
 #  and static assets stay public)
 RewriteCond %{HTTP_COOKIE} !jen_session=
 RewriteCond %{REQUEST_URI} !^/guests/
-RewriteCond %{REQUEST_URI} !^/signup.html
+# legacy path, kept for old links
 RewriteCond %{REQUEST_URI} !^/login.html
+# login lives in members' area
+RewriteCond %{REQUEST_URI} !^/users/login.html
 RewriteCond %{REQUEST_URI} !^/api/
 RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
