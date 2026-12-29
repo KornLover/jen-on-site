@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jraw — draw for your book</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%238fb8f0'/><circle cx='9' cy='9' r='4' fill='%23e8998d'/><circle cx='16' cy='15' r='5' fill='%23f7d488' opacity='.85'/></svg>">
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Top bar ── -->
+  <header class="topbar glass">
+    <div class="brand"><span class="logo">🎨</span><strong>Jraw</strong><span class="whoami" id="whoami"></span></div>
+    <div class="top-actions">
+      <button class="btn ghost" id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+      <button class="btn ghost" id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
+      <span class="sep"></span>
+      <button class="btn ghost" id="btnNew" title="New canvas">🗎 New</button>
+      <button class="btn ghost" id="btnLibrary" title="Browse uploads">🖼 Library</button>
+      <span class="sep"></span>
+      <button class="btn ghost" id="btnExport" title="Download PNG">⬇ PNG</button>
+      <button class="btn ghost" id="btnGif" title="Export animated GIF of all frames">🎬 GIF</button>
+      <button class="btn ghost" id="btnSticker" title="Export 512×512 sticker PNG">🔖 Sticker</button>
+      <button class="btn primary" id="btnUpload" title="Upload to the site">⬆ Upload</button>
+      <button class="btn primary hidden" id="btnSendEmbed" title="Send to ScribeVG">✓ Send to page</button>
+    </div>
+  </header>
+
+  <main class="workarea">
+
+    <!-- ── Tool column ── -->
+    <aside class="pane tools glass">
+      <div class="pane__head"><h2>Tools</h2></div>
+      <div class="pane__body">
+        <div class="tool-grid" id="toolGrid">
+          <button class="tool on" data-tool="pen" title="Pen — hard round, pressure width">🖊</button>
+          <button class="tool" data-tool="soft" title="Soft airbrush — feathered buildup">☁</button>
+          <button class="tool" data-tool="marker" title="Marker — flat translucent ink">▭</button>
+          <button class="tool" data-tool="blender" title="Blender — smudge / color carry">🫳</button>
+          <button class="tool" data-tool="eraser" title="Eraser">🧽</button>
+          <button class="tool" data-tool="picker" title="Color picker (or Alt-click)">💧</button>
+        </div>
+
+        <label class="prop"><span>Size <b id="vSize">18</b></span>
+          <input type="range" id="pSize" min="1" max="200" value="18"></label>
+        <label class="prop"><span>Opacity <b id="vOpacity">100</b>%</span>
+          <input type="range" id="pOpacity" min="2" max="100" value="100"></label>
+        <label class="prop"><span>Softness <b id="vSoft">40</b>%</span>
+          <input type="range" id="pSoft" min="0" max="100" value="40"></label>
+        <label class="prop"><span>Spacing <b id="vSpace">12</b>%</span>
+          <input type="range" id="pSpace" min="4" max="80" value="12"></label>
+
+        <label class="prop"><span>Symmetry</span>
+          <select id="pSym">
+            <option value="none">None</option>
+            <option value="v">Vertical axis</option>
+            <option value="h">Horizontal axis</option>
+            <option value="both">Both (mandala)</option>
+          </select></label>
+
+        <label class="prop" style="flex-direction:row;align-items:center;gap:8px">
+          <input type="checkbox" id="pOutline" checked style="width:auto;accent-color:var(--accent)">
+          <span>Sticker outline (die-cut edge)</span></label>
+      </div>
+    </aside>
+
+    <!-- ── Canvas ── -->
+    <section class="stage glass">
+      <div class="stage__scroller" id="scroller">
+        <div class="canvas-frame" id="frame">
+          <canvas id="view"></canvas>
+        </div>
+      </div>
+      <div class="timeline">
+        <button class="btn ghost sm" id="btnPlay" title="Play / stop (all frames)">▶</button>
+        <button class="btn ghost sm on" id="btnOnion" title="Onion skin (ghost of previous frame)">🧅</button>
+        <label class="fps">fps <input type="number" id="pFps" value="12" min="1" max="50"></label>
+        <div class="frames" id="frameStrip"></div>
+        <button class="btn ghost sm" id="btnAddFrame" title="New empty frame">＋</button>
+        <button class="btn ghost sm" id="btnDupFrame" title="Duplicate current frame">⧉</button>
+        <button class="btn ghost sm" id="btnDelFrame" title="Delete current frame">🗑</button>
+      </div>
+      <footer class="stage__bar">
+        <span id="posInfo">—</span>
+        <span id="docInfo"></span>
+      </footer>
+    </section>
+
+    <!-- ── Right: colors + layers ── -->
+    <aside class="pane right glass">
+      <div class="pane__head"><h2>Color</h2></div>
+      <div class="pane__body pane__body--tight">
+        <div class="color-row">
+          <input type="color" id="colorIn" value="#e8998d">
+          <div class="swatches" id="swatches"></div>
+        </div>
+      </div>
+      <div class="pane__head"><h2>Layers</h2>
+        <button class="btn ghost sm" id="btnAddLayer" title="Add layer">＋</button></div>
+      <div class="pane__body pane__body--tight" id="layerList"></div>
+    </aside>
+
+  </main>
+</div>
+
+<!-- New canvas dialog -->
+<dialog id="dlgNew">
+  <form method="dialog" class="dlg">
+    <h3>New canvas</h3>
+    <label>Size
+      <select id="newSize">
+        <option value="1024">1024 × 1024 — square</option>
+        <option value="512" selected>512 × 512 — sticker</option>
+        <option value="800x600">800 × 600 — landscape</option>
+        <option value="600x900">600 × 900 — book page</option>
+      </select></label>
+    <div class="dlg__actions">
+      <button class="btn ghost" value="cancel">Cancel</button>
+      <button class="btn primary" id="newGo" value="ok">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Upload dialog -->
+<dialog id="dlgUpload">
+  <form class="dlg" id="uploadForm">
+    <h3>Upload artwork</h3>
+    <p class="hint">PNG goes to <code>/uploads/drawings</code> · 512×512 stickers (PNG, or animated GIF with 2+ frames) to <code>/uploads/stickers</code></p>
+    <label>Destination
+      <select id="uploadDir">
+        <option value="drawings">Drawings</option>
+        <option value="stickers">Stickers (must be 512×512)</option>
+      </select></label>
+    <label>Artist name <input type="text" id="uploadUser" placeholder="your-name" maxlength="32"></label>
+    <label>Name <input type="text" id="uploadName" placeholder="my-drawing" maxlength="60"></label>
+    <div class="dlg__actions">
+      <button class="btn ghost" value="cancel" type="button" id="uploadCancel">Cancel</button>
+      <button class="btn primary" type="submit" id="uploadGo">⬆ Upload</button>
+    </div>
+    <p class="result" id="uploadResult"></p>
+  </form>
+</dialog>
+
+<dialog id="dlgLibrary">
+  <div class="dlg">
+    <h3>Library</h3>
+    <div class="lib-tabs">
+      <button class="tab on" data-lib="drawings">Drawings</button>
+      <button class="tab" data-lib="stickers">Stickers</button>
+    </div>
+    <div class="lib-grid" id="libGrid"></div>
+    <div class="dlg__actions"><button class="btn ghost" id="libClose">Close</button></div>
+  </div>
+</dialog>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script src="jraw.js"></script>
+</body>
+</html>

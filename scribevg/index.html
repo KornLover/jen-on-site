@@ -22,7 +22,9 @@
     <div class="topbar__actions">
       <button class="btn btn--ghost" id="btnSave" title="Save now (Ctrl+S)">💾 Save</button>
       <button class="btn btn--ghost" id="btnExport" title="Export standalone HTML book">📦 Export Book</button>
-      <button class="btn btn--primary" id="btnNewIll" title="New SVG illustration (Ctrl+I)">＋ Illustration</button>
+      <button class="btn btn--ghost" id="btnPublish" title="Upload book HTML to /uploads/writings on jen-on.top">⬆ Publish</button>
+      <button class="btn btn--ghost" id="btnJraw" title="Open the Jraw drawing studio">🎨 Draw</button>
+      <button class="btn btn--primary" id="btnNewIll" title="New SVG illustration (Ctrl+Shift+I)">＋ Illustration</button>
       <span class="autosave-dot" id="saveDot" title="All changes saved">●</span>
     </div>
   </header>
@@ -118,6 +120,22 @@
 </div>
 
 <div id="toastHost" class="toast-host"></div>
+
+<!-- Jraw embed modal -->
+<div class="modal-backdrop" id="jrawModal" hidden>
+  <div class="modal glass">
+    <div class="modal__bar">
+      <strong>🎨 Jraw — drawing studio</strong>
+      <div class="modal__bar-actions">
+        <input type="text" id="jrawUrl" class="jraw-url" spellcheck="false" title="Jraw app URL">
+        <button class="btn btn--primary" id="btnJrawPlace" hidden>✓ Place drawing</button>
+        <button class="icon-btn" id="btnJrawClose" title="Close">✕</button>
+      </div>
+    </div>
+    <iframe id="jrawFrame" title="Jraw drawing studio"></iframe>
+    <p class="modal__hint">Draw in the frame → press <strong>✓ Send to page</strong> inside it → <strong>✓ Place drawing</strong> here. Animated GIF stickers arrive animated.</p>
+  </div>
+</div>
 
 <script src="svg-editor.js"></script>
 <script src="app.js"></script>

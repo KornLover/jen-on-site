@@ -233,7 +233,14 @@
 
       const prev = document.createElement("div");
       prev.className = "ill-card__preview";
-      prev.innerHTML = ill.svg;
+      if (ill.raster) {
+        const img = document.createElement("img");
+        img.src = ill.svg;
+        img.alt = ill.name;
+        prev.appendChild(img);
+      } else {
+        prev.innerHTML = ill.svg;
+      }
 
       const meta = document.createElement("div");
       meta.className = "ill-card__meta";
@@ -400,12 +407,127 @@
     renderTree(); scheduleSave();
   });
 
+  /* ══════════ Jraw embed + publishing ══════════ */
+  const JRAW_URL_KEY = "scribevg.jrawUrl";
+  const UPLOAD_BASE_KEY = "scribevg.uploadBase";
+  let pendingJrawImg = null;
+
+  function identity() {
+    let user = localStorage.getItem("scribevg.user");
+    let uid = localStorage.getItem("scribevg.uid");
+    if (!uid) { uid = Math.random().toString(16).slice(2, 10); localStorage.setItem("scribevg.uid", uid); }
+    return { user: user || "guest", uid };
+  }
+
+  const jrawUrl = () => localStorage.getItem(JRAW_URL_KEY) || "https://draw.jen-on.top/?embed=1";
+  const uploadBase = () => localStorage.getItem(UPLOAD_BASE_KEY) || "https://jen-on.top";
+
+  function openJraw() {
+    const modal = $("#jrawModal");
+    const urlIn = $("#jrawUrl");
+    urlIn.value = jrawUrl();
+    const base = jrawUrl();
+    const src = /[?&]embed=1/.test(base) ? base : base + (base.includes("?") ? "&embed=1" : "?embed=1");
+    $("#jrawFrame").src = src;
+    modal.hidden = false;
+  }
+  function closeJraw() {
+    $("#jrawModal").hidden = true;
+    $("#jrawFrame").src = "about:blank";
+    pendingJrawImg = null;
+    $("#btnJrawPlace").hidden = true;
+  }
+  $("#btnJraw").addEventListener("click", openJraw);
+  $("#btnJrawClose").addEventListener("click", closeJraw);
+  $("#jrawModal").addEventListener("click", (e) => { if (e.target === $("#jrawModal")) closeJraw(); });
+  $("#jrawUrl").addEventListener("change", (e) => {
+    localStorage.setItem(JRAW_URL_KEY, e.target.value.trim());
+    openJraw(); // reload frame with new URL
+  });
+
+  // Jraw (iframe) hands us a PNG or animated GIF via postMessage
+  window.addEventListener("message", (e) => {
+    if (!e.data || e.data.type !== "jraw:img" || !e.data.dataUrl) return;
+    try {
+      const originHost = new URL(e.origin).hostname;
+      const allowed = originHost.endsWith("jen-on.top") || originHost === "localhost" || originHost === "127.0.0.1";
+      if (!allowed) return;
+    } catch (err) { return; }
+    pendingJrawImg = e.data.dataUrl;
+    $("#btnJrawPlace").hidden = false;
+    toast("Drawing received — click ✓ Place drawing");
+  });
+
+  $("#btnJrawPlace").addEventListener("click", () => {
+    if (!pendingJrawImg) return;
+    const page = activePage();
+    const ill = { id: uid(), name: "Drawing " + (page.illustrations.length + 1), svg: pendingJrawImg, raster: true };
+    page.illustrations.push(ill);
+    editor.focus();
+    const figure = document.createElement("figure");
+    figure.classList.add("svg-fig");
+    const img = document.createElement("img");
+    img.src = pendingJrawImg;
+    figure.appendChild(img);
+    const cap = document.createElement("figcaption");
+    cap.textContent = ill.name;
+    figure.appendChild(cap);
+    const sel = getSelection();
+    if (sel.rangeCount && editor.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(figure);
+    } else {
+      editor.appendChild(figure);
+    }
+    activePage().html = editor.innerHTML;
+    updateMeta();
+    scheduleSave();
+    renderGallery();
+    closeJraw();
+    toast("Placed into page and gallery");
+  });
+
+  // Publish: upload the exported book HTML to /uploads/writings
+  $("#btnPublish").addEventListener("click", async () => {
+    saveNow();
+    const html = exportHtmlString();
+    try {
+      const id = identity();
+      const fd = new FormData();
+      fd.append("dir", "writings");
+      fd.append("user", id.user);
+      fd.append("uid", id.uid);
+      fd.append("name", book.name);
+      fd.append("file", new Blob([html], { type: "text/html" }), slug(book.name) + ".html");
+      const r = await fetch(uploadBase() + "/upload.php", { method: "POST", body: fd });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || "Publish failed");
+      if (!localStorage.getItem("scribevg.user")) {
+        const who = prompt("Published! Save an artist name for future uploads:", id.user);
+        if (who) localStorage.setItem("scribevg.user", who.trim().toLowerCase());
+      }
+      toast("Published → " + j.url);
+      prompt("Shareable link:", uploadBase() + j.url);
+    } catch (err) {
+      toast("✗ " + err.message);
+      const base = prompt("Upload endpoint unreachable. Enter the site base URL:", uploadBase());
+      if (base) { localStorage.setItem(UPLOAD_BASE_KEY, base.trim()); toast("Upload base saved — try again"); }
+    }
+  });
+
   /* ══════════ Top bar ══════════ */
   $("#btnSave").addEventListener("click", () => { saveNow(); toast("Book saved"); });
 
   $("#btnExport").addEventListener("click", exportBook);
 
   function exportBook() {
+    const blob = new Blob([exportHtmlString()], { type: "text/html" });
+    download(blob, slug(book.name) + ".html");
+    toast("Book exported as HTML");
+  }
+
+  function exportHtmlString() {
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -426,10 +548,7 @@ blockquote{border-left:3px solid #e8998d;padding:8px 16px;background:#fdeae6;bor
 <h1>${esc(book.name)}</h1>
 ${book.pages.map(p => `<div class="page"><h2>${esc(p.title)}</h2>${p.html}</div>`).join("\n<hr>\n")}
 </body></html>`;
-
-    const blob = new Blob([html], { type: "text/html" });
-    download(blob, slug(book.name) + ".html");
-    toast("Book exported as HTML");
+    return html;
   }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }

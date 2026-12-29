@@ -2,15 +2,15 @@
    ScribeVG — rounded flat-pane design (novelWriter inspired)
    ═══════════════════════════════════════════════════════════ */
 :root {
-  --bg:           var(--color-red-100);
-  --pane-bg:      var(--color-red-50);
-  --pane-border:  var(--color-red-200);
-  --ink:          var(--color-black-950);
-  --ink-soft:     #856A69;
-  --accent:       var(--color-pink-600);
-  --accent-strong:var(--color-pink-800);
-  --accent-soft:  var(--color-pink-50);
-  --focus:        var(--color-violet-300);
+  --bg: #eef1f6;
+  --pane-bg: #f7f9fc;
+  --pane-border: #dfe6f0;
+  --ink: #243044;
+  --ink-soft: #6b7a90;
+  --accent: #e8998d;
+  --accent-strong: #d97c6d;
+  --accent-soft: #fdeae6;
+  --focus: #8fb8f0;
   --radius: 14px;
   --radius-sm: 9px;
   --shadow: 0 1px 2px rgba(36,48,68,.05), 0 4px 16px rgba(36,48,68,.06);
@@ -397,6 +397,34 @@ body {
 }
 
 .svged__actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ── Jraw embed modal ────────────────── */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(36,48,68,.4);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 50;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal {
+  display: flex; flex-direction: column;
+  width: min(920px, 94vw); height: min(680px, 90vh);
+  border-radius: var(--radius); overflow: hidden;
+}
+.modal__bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pane-border);
+  gap: 10px;
+}
+.modal__bar-actions { display: flex; align-items: center; gap: 8px; }
+.jraw-url {
+  width: 260px; max-width: 40vw;
+  border: 1px solid var(--pane-border); border-radius: 7px;
+  padding: 4px 8px; font: 12px var(--font-ui); color: var(--ink);
+}
+.modal iframe { flex: 1; border: none; width: 100%; background: var(--bg); }
+.modal__hint { font-size: 12px; color: var(--ink-soft); padding: 6px 12px; }
 
 /* ── Toasts ──────────────────────────────── */
 .toast-host {
