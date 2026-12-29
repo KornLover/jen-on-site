@@ -22,6 +22,18 @@ RewriteCond %{REQUEST_URI} !^/api/
 RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
 
+# Landing: root -> guest posts area
+# (redirect, not internal rewrite — posts.html uses relative asset paths
+#  like href="main.css", which would break under an internal rewrite from /)
+RewriteCond %{HTTP_COOKIE} !jen_session=
+RewriteRule ^$ /guests/posts.html [L,R=302]
+
+# Signed-in landing: cookie present -> hand to gate.php, which validates
+# the session server-side and routes to /users/home.html (valid) or
+# /guests/posts.html (stale/expired). Comment out to send everyone to guests.
+RewriteCond %{HTTP_COOKIE} jen_session=
+RewriteRule ^$ /gate.php [L]
+
 # ── Security headers ──
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "SAMEORIGIN"
