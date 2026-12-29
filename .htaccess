@@ -2,6 +2,7 @@
 # (Cloudflare already redirects at the edge, so this only fires for
 #  direct IP requests. Safe to keep, cheap to run.)
 RewriteEngine On
+DirectoryIndex gate.php
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
