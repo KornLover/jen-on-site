@@ -4,22 +4,40 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>Log In — jen-on.top</title>
-    <link rel="stylesheet" href="/main.css" />
+    <link rel="stylesheet" href="main.css" />
+    <link rel="stylesheet" href="/palettes/jen-on-main.css" />
   </head>
   <body>
+    <div class="page-title">
+	  <div class="faux3d">
+	    <jult-speak>Jen-On</jult-speak> Top!
+	  </div>
+	</div>
+    <h1>
+	  <div class="faux3d">
+	    First 80 years of existence now %5 off, only at <div class="jult-speak">Jen-On</div>
+	  </div>
+	</h1> 
     <nav class="nav-bar">
-      <a class="nav-bar__link" href="/">Posts</a>
-      <a class="nav-bar__link" href="/signup.html">Sign Up</a>
+      <a class="nav-bar__link" href="posts.html">Posts</a>
+      <a class="nav-bar__link" href="/guests/signup.html">Sign Up</a>
+      <a class="nav-bar__link" href="login.html">Log In &larr;</a>
     </nav>
 
-    <h1>Welcome back</h1>
+    <h1>Welcome <jult-speak>Jultist</jult-speak></h1>
 
     <form class="login-form" method="post" action="/api/login">
-      <label for="username">Username</label>
-      <input id="username" name="username" type="text" required autocomplete="username" />
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" required autocomplete="current-password" />
-      <button type="submit">Log In</button>
+      <div class="username">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" required autocomplete="username" />
+      </div>
+      <div class="password">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" />
+      </div>
+      <div class="submit">
+        <button type="submit">Log In</button>
+      </div>
     </form>
 
     <p id="result" class="login-result"></p>
@@ -34,6 +52,21 @@
       if (params.has("loggedout")) {
         box.textContent = "You've been logged out. See you soon!";
       }
+
+      // SSO handshake with RocketChat: when this page is shown INSIDE
+      // the chat iframe, hand our session token to RocketChat via
+      // postMessage. Normal visits: /api/session-token returns null
+      // and nothing happens.
+      fetch("/api/session-token")
+        .then(r => r.json())
+        .then(({token}) => {
+          if (token && window.parent !== window) {
+            window.parent.postMessage(
+              { event: "login-with-token", data: token },
+              "https://chat.jen-on.top"
+            );
+          }
+        });
     </script>
   </body>
 </html>

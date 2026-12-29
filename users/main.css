@@ -1,9 +1,12 @@
 h1 {
   margin: 10px;
+  color: var(--color-text);
+  -webkit-text-stroke: 2px var(--color-outline);
+  text-shadow: -3px 1px 0 var(--color-text);
 }
 body { 
-  background: #FFADB2; 
-  color: #FFFAAD;
+  background: var(--color-bg); 
+  color: var(--color-text);
 }
 .video-player {
   margin: 25px;
@@ -18,16 +21,16 @@ body {
 hr {
   border: none;
   height: 5px;
-  width: fi
-  background: #FFD0AD;
+  width: max-content;
+  background: var(--color-outline);
 }
 .nav-bar {
   margin: 15px;
   padding: 10px;
-  background: #FFFAAD;
+  background: var(--color-highlighted-box);
   border-radius: 9999px;
   outline: 2px solid #FFBD8A;
-  box-shadow: -5px 5px 5px 0 #856A69;
+  box-shadow: -5px 5px 5px var(--color-shadow);
 }
 .nav-bar__link {
   font-size: 25px;
@@ -39,15 +42,17 @@ hr {
 .nav-bar__link:active {
   font-size: 24px;
   text-shadow: 1px -1px 1px black;
-  -webkit-text-stroke: 1px #FFBD8A;
+  -webkit-text-stroke: 1px var(--color-outline);
   margin: 16px;
-  color: #FFD0AD;
+  color: var(--color-text);
 }
 .page-title {
   margin: 25px;
   font-size: 48px;
   font-weight: bold;
-  color: #FFFAAD;
+  color: var(--color-text);
+  -webkit-text-stroke: 1px var(--color-outline);
+  text-shadow: -4px 0 0 var(--color-faux3d-text-side);
   -webkit-background-clip: text;
   background-clip: text;
 }
@@ -96,4 +101,77 @@ wspr::before {
   font-style: italic;
   font-weight: bold;
   -webkit-text-fill-color: rgb(0 0 0 / 10%);
+}
+.chat-frame {          /* your homework: make it pretty */
+  width: 100%;
+  height: calc(100vh - 90px);  /* fill viewport minus your nav */
+  border: none;
+  border-radius: 33px;
+  background: var(--color-bg);
+  overflow: fit;
+}
+.chat-frame chat{
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: block;
+}
+bold {
+  font-weight: bold;
+}
+.login-form {
+  margin-left: 25px;
+  font-size: 30px;
+  font-weight: bold;
+  padding: 5px;
+  display: flex;
+  max-width: max-content;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-text-stroke: 1px #FFBD8A;
+  border-radius: 10px;
+  background: var(--color-accent);
+  outline: 2px solid var(--color-outline);
+  box-shadow: var(--shadow-chunky);
+}
+.username,
+.password {
+  display: flex;
+  flex-direction: column;   /* label stacked ABOVE the input */
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+@media (min-width: 320px) {
+  .login-form {
+    margin-left: 60px;
+    max-width: max-content;
+    outline: 3px solid var(--color-outline);
+  }
+  .login-form label { margin-bottom: 3px;margin-right: 5px; text-shadow: -1px 1px 0 black; }
+  .login-form input { border-radius: 9999px; }
+  .login-form button { align-self: flex-start; border-radius: 9999px; margin-right: 20px; background: var(--color-text)}
+}
+.username,
+.password {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.username label,
+.password label {
+  padding-left: 5px;
+}
+.username input,
+.password input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 9999px;
+  padding: 5px;
+  margin: 5px;
+}
+.submit--button {
+  flex: 1;
+  border-radius: 9999px;
 }
