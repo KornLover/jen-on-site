@@ -25,12 +25,8 @@
   meta.content = client;
   document.head.appendChild(meta);
 
-  // Load the AdSense library once
-  const script = document.createElement("script");
-  script.async = true;
-  script.crossOrigin = "anonymous";
-  script.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(client);
-  document.head.appendChild(script);
+  // The AdSense library itself is loaded by the static snippet in each
+  // page's <head>; don't inject a second copy here.
 
   function render() {
     document.querySelectorAll("[data-jen-ad]").forEach((host) => {

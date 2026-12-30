@@ -15,7 +15,7 @@
    (the value matches a key in `slots` below).
    ═══════════════════════════════════════════════════════════ */
 window.JEN_ADS = {
-  client: "", // e.g. "ca-pub-1234567890123456"
+  client: "ca-pub-9491133924752193",
   slots: {
     banner: "", // display unit used on most pages
     sidebar: "",
