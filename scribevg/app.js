@@ -419,7 +419,7 @@
     return { user: user || "guest", uid };
   }
 
-  const jrawUrl = () => localStorage.getItem(JRAW_URL_KEY) || "https://draw.jen-on.top/?embed=1";
+  const jrawUrl = () => localStorage.getItem(JRAW_URL_KEY) || "https://jen-on.top/jraw/?embed=1";
   const uploadBase = () => localStorage.getItem(UPLOAD_BASE_KEY) || "https://jen-on.top";
 
   function openJraw() {

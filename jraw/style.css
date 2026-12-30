@@ -42,6 +42,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--ink); overf
 .btn.primary { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(143,184,240,.45); }
 .btn.primary:hover { background: var(--accent-strong); }
 .btn.sm { padding: 2px 8px; font-size: 12px; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* workarea */
 .workarea { display: flex; flex: 1; gap: 10px; min-height: 0; }
@@ -152,6 +153,19 @@ dialog::backdrop { background: rgba(36,48,68,.35); }
 .lib-item:hover { border-color: var(--accent); }
 .lib-item img { width: 100%; aspect-ratio: 1; object-fit: contain; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 0 / 12px 12px; display: block; }
 .lib-item .cap { font-size: 10.5px; color: var(--ink-soft); padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* KLIPY GIF / sticker picker */
+.dlg--wide { width: min(760px, 94vw); }
+.klipy-by { float: right; font-size: 11px; font-weight: 400; color: var(--ink-soft); }
+.klipy-by a { color: var(--accent-strong); text-decoration: none; }
+.klipy-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.klipy-search { display: flex; gap: 6px; flex: 1; justify-content: flex-end; min-width: 200px; }
+.klipy-search input { border: 1px solid var(--pane-border); border-radius: var(--radius-sm); padding: 6px 10px; font: 13px var(--font); flex: 1; max-width: 260px; }
+.klipy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; max-height: 46vh; overflow-y: auto; padding: 2px; }
+.klipy-item { border: 1px solid var(--pane-border); border-radius: var(--radius-sm); overflow: hidden; cursor: pointer; background: #fff; padding: 0; display: block; }
+.klipy-item:hover { border-color: var(--accent); }
+.klipy-item:disabled { opacity: .5; cursor: progress; }
+.klipy-item img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 0 / 12px 12px; }
 
 /* toasts */
 .toast-host { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 99; }

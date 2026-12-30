@@ -4,6 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>Log In — jen-on.top</title>
+    <link rel="stylesheet" href="/ads.css">
+    <script src="/ads-config.js"></script>
+    <script src="/ads.js" defer></script>
     <link rel="stylesheet" href="main.css" />
     <link rel="stylesheet" href="/palettes/jen-on-main.css" />
   </head>
@@ -22,9 +25,12 @@
       <a class="nav-bar__link" href="posts.html">Posts</a>
       <a class="nav-bar__link" href="/guests/signup.html">Sign Up</a>
       <a class="nav-bar__link" href="login.html">Log In &larr;</a>
+      <a class="nav-bar__link" href="/jraw/">Draw</a>
     </nav>
 
     <h1>Welcome <jult-speak>Jultist</jult-speak></h1>
+
+    <div class="ad-slot" data-jen-ad="banner"></div>
 
     <form class="login-form" method="post" action="/api/login">
       <div class="username">
@@ -41,6 +47,7 @@
     </form>
 
     <p id="result" class="login-result"></p>
+
 
     <script>
       const params = new URLSearchParams(window.location.search);

@@ -17,13 +17,30 @@ php -S localhost:8080
 or open `index.html` directly — drawing works without PHP; upload and the
 Library just show a hint instead.
 
-## Deploy (draw.jen-on.top)
+## GIFs & stickers (KLIPY)
 
-1. Point the `draw.jen-on.top` subdomain's document root at this folder
-   (or copy its contents there).
-2. Make sure `uploads/drawings` and `uploads/stickers` are writable by PHP.
-3. That's it. `upload.php` creates the directories and a `.htaccess` guard
-   that disables PHP execution inside `/uploads` on first run.
+The **✨ GIFs** button opens a picker backed by the
+[KLIPY API](https://docs.klipy.com/) (GIFs + stickers, trending and search).
+To enable it:
+
+1. Create an API key at <https://partner.klipy.com/> → API Keys.
+2. Paste it into `KLIPY_APP_KEY` near the bottom of `jraw.js`
+   (or set it in the in-site copy at `/jraw/jraw.js`).
+3. Testing keys are limited to 100 requests/hour — request Production
+   access in the Partner Panel when you go live.
+
+Requests go straight from the browser to `api.klipy.com`, media is loaded
+from KLIPY's own URLs (never proxied or re-hosted), and KLIPY content is
+kept in its own picker dialog with "Powered by KLIPY" attribution.
+KLIPY's own ad objects are skipped — the main site uses Google AdSense.
+
+## Deploy
+
+The app is live at <https://jen-on.top/jraw/> (behind the site's member
+gate). To run it on its own subdomain instead, point a document root at
+this folder and make sure `uploads/drawings` and `uploads/stickers` are
+writable by PHP. `upload.php` creates the directories and a `.htaccess`
+guard that disables PHP execution inside `/uploads` on first run.
 
 ## Embed protocol (used by ScribeVG)
 

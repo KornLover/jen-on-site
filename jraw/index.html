@@ -14,6 +14,9 @@
   <header class="topbar glass">
     <div class="brand"><span class="logo">🎨</span><strong>Jraw</strong><span class="whoami" id="whoami"></span></div>
     <div class="top-actions">
+      <a class="btn ghost" id="btnSite" href="https://jen-on.top/users/home.html" title="Back to jen-on.top">← Site</a>
+      <a class="btn ghost" id="btnWrite" href="https://jen-on.top/scribevg/" title="Open ScribeVG">✒ Write</a>
+      <span class="sep"></span>
       <button class="btn ghost" id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
       <button class="btn ghost" id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
       <span class="sep"></span>
@@ -23,6 +26,7 @@
       <button class="btn ghost" id="btnExport" title="Download PNG">⬇ PNG</button>
       <button class="btn ghost" id="btnGif" title="Export animated GIF of all frames">🎬 GIF</button>
       <button class="btn ghost" id="btnSticker" title="Export 512×512 sticker PNG">🔖 Sticker</button>
+      <button class="btn ghost" id="btnKlipy" title="Insert a GIF or sticker from KLIPY">✨ GIFs</button>
       <button class="btn primary" id="btnUpload" title="Upload to the site">⬆ Upload</button>
       <button class="btn primary hidden" id="btnSendEmbed" title="Send to ScribeVG">✓ Send to page</button>
     </div>
@@ -152,6 +156,28 @@
     </div>
     <div class="lib-grid" id="libGrid"></div>
     <div class="dlg__actions"><button class="btn ghost" id="libClose">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgKlipy">
+  <div class="dlg dlg--wide">
+    <h3>✨ GIFs &amp; stickers <span class="klipy-by">Powered by <a href="https://klipy.com" target="_blank" rel="noopener">KLIPY</a></span></h3>
+    <div class="klipy-bar">
+      <div class="lib-tabs klipy-tabs">
+        <button class="tab on" data-klipy="gifs">GIFs</button>
+        <button class="tab" data-klipy="stickers">Stickers</button>
+      </div>
+      <form class="klipy-search" id="klipyForm">
+        <input type="search" id="klipyQ" placeholder="Search KLIPY" maxlength="80" autocomplete="off">
+        <button class="btn primary sm" type="submit">Search</button>
+      </form>
+    </div>
+    <p class="hint" id="klipyStatus">Trending on KLIPY — click one to drop it on the canvas.</p>
+    <div class="klipy-grid" id="klipyGrid"></div>
+    <div class="dlg__actions">
+      <button class="btn ghost sm" id="klipyMore" hidden>Load more</button>
+      <button class="btn ghost" id="klipyClose">Close</button>
+    </div>
   </div>
 </dialog>
 

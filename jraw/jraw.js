@@ -616,6 +616,166 @@
     }
   }
 
+  /* ── KLIPY GIFs & stickers (client-side, per KLIPY requirements) ──
+     Get a free API key at https://partner.klipy.com/ → API Keys and
+     paste it below. While the key is in Testing mode it is limited to
+     100 requests/hour; request Production access for unlimited use.
+     Media is loaded straight from KLIPY's URLs and never proxied or
+     re-hosted. GIFs and stickers live in their own picker dialog. */
+  const KLIPY_APP_KEY = ""; // e.g. "abc123..." from partner.klipy.com
+  const KLIPY_BASE = "https://api.klipy.com/api/v1";
+  let klipyKind = "gifs";      // "gifs" | "stickers"
+  let klipyQuery = "";
+  let klipyPage = 1;
+  let klipyHasNext = false;
+  let klipyBusy = false;
+
+  function klipyCustomerId() {
+    let cid = localStorage.getItem("jraw.customer_id");
+    if (!cid) {
+      cid = (crypto.randomUUID && crypto.randomUUID()) ||
+        (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+      localStorage.setItem("jraw.customer_id", cid);
+    }
+    return cid;
+  }
+
+  function klipyMediaUrl(item) {
+    // Prefer a compact animated format; keep the KLIPY URL verbatim.
+    const f = item && item.file;
+    if (!f) return "";
+    const sizes = ["md", "sm", "hd", "xs"];
+    for (const s of sizes) {
+      const sz = f[s];
+      if (!sz) continue;
+      if (klipyKind === "stickers") {
+        const pick = sz.webp || sz.png || sz.gif || sz.webm;
+        if (pick && pick.url) return pick.url;
+      } else {
+        const pick = sz.webp || sz.gif || sz.mp4 || sz.webm;
+        if (pick && pick.url) return pick.url;
+      }
+    }
+    return "";
+  }
+
+  async function klipyFetch(page) {
+    const q = klipyQuery.trim();
+    const endpoint = q ? "search" : "trending";
+    const url = new URL(`${KLIPY_BASE}/${encodeURIComponent(KLIPY_APP_KEY)}/${klipyKind}/${endpoint}`);
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("per_page", "24");
+    url.searchParams.set("customer_id", klipyCustomerId());
+    url.searchParams.set("locale", "en_US");
+    url.searchParams.set("content_filter", "medium");
+    if (q) url.searchParams.set("q", q);
+    const res = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || !json.result) {
+      const msg = (json && json.errors && (json.errors.message || json.errors.error)) || `HTTP ${res.status}`;
+      throw new Error(Array.isArray(msg) ? msg.join(", ") : String(msg));
+    }
+    const body = json.data || {};
+    return { items: Array.isArray(body.data) ? body.data : [], hasNext: !!body.has_next };
+  }
+
+  function klipyRender(items, append) {
+    const grid = $("#klipyGrid");
+    if (!append) grid.innerHTML = "";
+    for (const item of items) {
+      if (item.type === "ad") continue; // site ads are Google AdSense; skip KLIPY ads here
+      const url = klipyMediaUrl(item);
+      if (!url) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "klipy-item";
+      btn.title = item.title || "KLIPY";
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.src = url;                       // direct KLIPY URL, untouched
+      img.alt = item.title || (klipyKind === "stickers" ? "Sticker" : "GIF");
+      btn.appendChild(img);
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        klipyPlace(item, url, btn);
+      });
+      grid.appendChild(btn);
+    }
+  }
+
+  function klipyPlace(item, url, btn) {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => {
+      const l = newLayer("klipy-" + String(item.title || item.id || "gif").slice(0, 12));
+      const k = Math.min(doc.w / im.width, doc.h / im.height);
+      const w = im.width * k, h = im.height * k;
+      l.ctx.drawImage(im, (doc.w - w) / 2, (doc.h - h) / 2, w, h);
+      frame().layers.splice(frame().active + 1, 0, l);
+      frame().active++;
+      render(); renderLayers(); renderFrames();
+      $("#dlgKlipy").close();
+      toast("Added from KLIPY");
+    };
+    im.onerror = () => {
+      if (btn) btn.disabled = false;
+      toast("Couldn't load that GIF");
+    };
+    im.src = url;
+  }
+
+  async function klipyLoad(page, append) {
+    const grid = $("#klipyGrid");
+    const status = $("#klipyStatus");
+    if (klipyBusy) return;
+    if (!KLIPY_APP_KEY) {
+      status.textContent = "Add your KLIPY API key in jraw.js (KLIPY_APP_KEY) — get one free at partner.klipy.com.";
+      grid.innerHTML = "";
+      $("#klipyMore").hidden = true;
+      return;
+    }
+    klipyBusy = true;
+    if (!append) { grid.innerHTML = "<p class='hint'>Loading…</p>"; }
+    status.textContent = klipyQuery.trim()
+      ? `Results for “${klipyQuery.trim()}” on KLIPY`
+      : `Trending ${klipyKind === "stickers" ? "stickers" : "GIFs"} on KLIPY`;
+    try {
+      const { items, hasNext } = await klipyFetch(page);
+      klipyPage = page;
+      klipyHasNext = hasNext;
+      if (!append) grid.innerHTML = "";
+      if (!items.length && !append) {
+        grid.innerHTML = "<p class='hint'>Nothing found on KLIPY for that search.</p>";
+      } else {
+        klipyRender(items, append);
+      }
+      $("#klipyMore").hidden = !klipyHasNext;
+    } catch (err) {
+      if (!append) grid.innerHTML = "";
+      status.textContent = "KLIPY: " + err.message;
+      $("#klipyMore").hidden = true;
+    } finally {
+      klipyBusy = false;
+    }
+  }
+
+  $("#btnKlipy").addEventListener("click", () => {
+    $("#dlgKlipy").showModal();
+    klipyLoad(1, false);
+  });
+  $("#klipyClose").addEventListener("click", () => $("#dlgKlipy").close());
+  document.querySelectorAll(".klipy-tabs .tab").forEach((t) => t.addEventListener("click", () => {
+    klipyKind = t.dataset.klipy;
+    document.querySelectorAll(".klipy-tabs .tab").forEach((x) => x.classList.toggle("on", x === t));
+    klipyLoad(1, false);
+  }));
+  $("#klipyForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    klipyQuery = $("#klipyQ").value;
+    klipyLoad(1, false);
+  });
+  $("#klipyMore").addEventListener("click", () => { if (klipyHasNext) klipyLoad(klipyPage + 1, true); });
+
   /* ═══════════════════════════════════════════════════════
      GIF89a encoder — original implementation.
      Per-frame local color tables (web-safe 6×6×6 + 1 transparent

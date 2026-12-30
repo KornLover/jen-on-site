@@ -1,0 +1,10 @@
+/* Shared ad slot container for jen-on.top pages */
+.ad-slot {
+  margin: 20px auto;
+  padding: 0 14px;
+  max-width: 970px;
+  text-align: center;
+  overflow: hidden;
+}
+.ad-slot[hidden] { display: none !important; }
+.ad-slot ins.adsbygoogle { margin: 0 auto; }
