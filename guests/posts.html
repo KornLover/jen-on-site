@@ -8,6 +8,7 @@
     <script src="/ads-config.js"></script>
     <script src="/ads.js" defer></script>
     <link rel="stylesheet" href="main.css">
+    <link rel="stylesheet" href="/users/posts.css">
       <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
   </head>
@@ -18,21 +19,55 @@
     <h1>Welcome traveller!</h1>
     <br>
     <nav class="nav-bar">
-        <a class="nav-bar__link" href="/guests/signup.html">Sign up/in</a>	
+        <a class="nav-bar__link" href="/guests/signup.html">Sign up/in</a>
+        <a class="nav-bar__link" href="/users/login.html">Log in</a>
 	</nav>
     <hr>
     <br>
-    <!-- Faux user chip — for the test user page, not the posts page.
-    <div class="user-chip">
-      <span class="user-chip__status user-chip__status--online"></span>
-      <span class="user-chip__name">Prismatic Jen</span>
-    </div>
-    -->
-    <div class="video-player">
-    <video controls src="/Videos/Uploaded/Balls In Your Jaw.mp4"></video>
-    </div>
-    <wspr>Can I?</wspr>
+
+    <main class="posts-wrap">
+      <section class="posts-hero">
+        <h2>Latest posts</h2>
+        <div class="posts-hero__actions">
+          <a id="newPostBtn" class="btn btn--primary" href="#composer">＋ Post</a>
+          <div id="postsWho" class="posts-who" aria-live="polite">Checking sign-in…</div>
+        </div>
+      </section>
+
+      <p id="loginNote" class="hidden">
+        <a class="btn btn--small" href="/guests/signup.html">Sign up</a>
+        or <a href="/users/login.html">log in</a> to write a post.
+      </p>
+
+      <section class="composer hidden" id="composer">
+        <h3>Write a post</h3>
+        <form id="postForm">
+          <label class="visually-hidden" for="postText">Post text</label>
+          <textarea id="postText" name="text" maxlength="4000"
+                    placeholder="Say something…"></textarea>
+          <div class="composer__count" id="postCount">0 / 4000</div>
+          <div class="composer__row">
+            <label class="composer__file">
+              <span>Image (optional)</span>
+              <input id="postImage" name="image" type="file"
+                     accept="image/png,image/jpeg,image/webp,image/gif" />
+            </label>
+            <button id="postBtn" class="btn btn--primary" type="submit">Post</button>
+          </div>
+          <div id="postPreview" class="composer__preview"></div>
+          <p id="postResult" class="posts-result" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section aria-labelledby="feedHeading">
+        <h2 id="feedHeading" class="visually-hidden">Feed</h2>
+        <div id="feed" class="feed">
+          <p class="posts-empty">Loading posts…</p>
+        </div>
+      </section>
+    </main>
 
     <div class="ad-slot" data-jen-ad="banner"></div>
+    <script src="/users/posts.js" defer></script>
   </body>
 </html>

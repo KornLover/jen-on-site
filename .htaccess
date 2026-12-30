@@ -9,16 +9,27 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTP_HOST} ^www\.jen-on\.top$ [NC]
 RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
 
+# ── Post uploads: only posts.php may read them ──
+# Direct paths under /uploads/posts/ are never served, even if a per-user
+# .htaccess is missing or overridden. post text/images are only exposed
+# through posts.php (feed + image endpoints, which send X-Robots-Tag noindex).
+RewriteRule ^uploads/posts(/|$) - [F,L]
+
 # Guest gate: no session cookie -> guest area
 # (comment notes: /guests/ excluded to prevent loops; signup/login/api
 #  and static assets stay public)
 RewriteCond %{HTTP_COOKIE} !jen_session=
+# Search + AdSense crawlers must be able to read the pages that carry ads
+RewriteCond %{HTTP_USER_AGENT} !(Googlebot|Mediapartners-Google|AdsBot-Google|Storebot-Google|bingbot) [NC]
 RewriteCond %{REQUEST_URI} !^/guests/
 # legacy path, kept for old links
 RewriteCond %{REQUEST_URI} !^/login.html
 # login lives in members' area
 RewriteCond %{REQUEST_URI} !^/users/login.html
 RewriteCond %{REQUEST_URI} !^/api/
+# public endpoints: guest feed reads posts.php, ad crawlers read ads.txt/robots
+RewriteCond %{REQUEST_URI} !^/posts\.php$
+RewriteCond %{REQUEST_URI} !^/(ads\.txt|robots\.txt|privacy\.html)$
 RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
 

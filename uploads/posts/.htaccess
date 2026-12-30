@@ -1,0 +1,4 @@
+# Post uploads are private to posts.php — never served directly over HTTP.
+# (Images and post text leave the server only through posts.php endpoints.)
+Options -Indexes -ExecCGI
+Require all denied

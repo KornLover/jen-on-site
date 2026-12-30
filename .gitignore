@@ -13,3 +13,8 @@ venv/
 uploads/games/*
 !uploads/games/.gitkeep
 !uploads/games/.htaccess
+
+# ── Posts uploads (live server stores user posts here) ──
+uploads/posts/*
+!uploads/posts/.gitkeep
+!uploads/posts/.htaccess
