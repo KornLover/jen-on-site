@@ -62,6 +62,25 @@
     uploadResult.classList.toggle("result--bad", Boolean(bad));
   }
 
+  async function readJson(response) {
+    const text = await response.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch (e) {
+      json = null;
+    }
+    return { json, text };
+  }
+
+  function apiErrorMessage(json, text, status) {
+    if (json && json.error) return json.error;
+    if (/^\s*<\?php/i.test(text || "")) {
+      return "Archive API is not running — PHP is not enabled on the server.";
+    }
+    return `HTTP ${status}`;
+  }
+
   /* ───────── identity ───────── */
 
   function renderWhoami() {
@@ -88,23 +107,33 @@
   }
 
   async function refreshWhoami() {
-    try {
-      const r = await fetch("/games.php?action=whoami", { cache: "no-store" });
-      const j = await r.json();
-      if (j && j.ok && j.signedIn && j.user) {
-        who = { signedIn: true, user: j.user, uid: j.uid };
-      } else {
-        who = { signedIn: false, user: null, uid: null };
-      }
-    } catch (err) {
+    const showUnavailable = (message) => {
       who = { signedIn: false, user: null, uid: null };
-      whoamiEl.textContent = "Sign-in status unavailable";
+      whoamiEl.textContent = message;
+      whoamiEl.classList.remove("archive-user--in");
       whoamiEl.classList.add("archive-user--out");
       fields.disabled = true;
-      loginNote.classList.remove("hidden");
-      return;
+      loginNote.classList.add("hidden");
+      updateDest();
+    };
+
+    try {
+      const r = await fetch("/games.php?action=whoami", { cache: "no-store" });
+      const { json, text } = await readJson(r);
+      if (r.ok && json && json.ok && json.signedIn && json.user) {
+        who = { signedIn: true, user: json.user, uid: json.uid };
+        renderWhoami();
+        return;
+      }
+      if (!r.ok || !json || !json.ok) {
+        showUnavailable(apiErrorMessage(json, text, r.status));
+        return;
+      }
+      who = { signedIn: false, user: null, uid: null };
+      renderWhoami();
+    } catch (err) {
+      showUnavailable("Sign-in status unavailable");
     }
-    renderWhoami();
   }
 
   function updateDest() {
@@ -239,14 +268,12 @@
 
     try {
       const r = await fetch("/games.php", { method: "POST", body: fd });
-      let j = null;
-      try {
-        j = await r.json();
-      } catch (parseErr) {
-        throw new Error(`Upload failed (HTTP ${r.status}). Are you still signed in?`);
+      const { json: j, text } = await readJson(r);
+      if (!j) {
+        throw new Error(apiErrorMessage(null, text, r.status));
       }
-      if (!r.ok || !j || !j.ok) {
-        throw new Error((j && j.error) || `Upload failed (HTTP ${r.status}).`);
+      if (!r.ok || !j.ok) {
+        throw new Error(apiErrorMessage(j, text, r.status));
       }
       const name = j.game && j.game.title ? j.game.title : title;
       setResult(`“${name}” is in the archive!`, false);
@@ -394,14 +421,9 @@
   async function loadGames() {
     try {
       const r = await fetch("/games.php?action=list", { cache: "no-store" });
-      let j = null;
-      try {
-        j = await r.json();
-      } catch (parseErr) {
-        throw new Error(`HTTP ${r.status}`);
-      }
+      const { json: j, text } = await readJson(r);
       if (!r.ok || !j || !j.ok) {
-        throw new Error((j && j.error) || `HTTP ${r.status}`);
+        throw new Error(apiErrorMessage(j, text, r.status));
       }
       games = Array.isArray(j.games) ? j.games : [];
       renderGames();
@@ -409,7 +431,10 @@
       gamesGrid.textContent = "";
       const p = document.createElement("p");
       p.className = "empty empty--bad";
-      p.textContent = `Could not load the archive (${err && err.message ? err.message : "network error"}).`;
+      const msg = err && err.message ? err.message : "network error";
+      p.textContent = msg.includes("PHP is not enabled")
+        ? msg
+        : `Could not load the archive (${msg}).`;
       gamesGrid.appendChild(p);
     }
   }

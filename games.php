@@ -172,7 +172,7 @@ function resolve_user(): array
     }
 
     $token = $_COOKIE['jen_session'] ?? '';
-    if (is_string($token) && $token !== '' && preg_match('/^[A-Za-z0-9_\-\.]{8,220}$/', $token)) {
+    if (is_string($token) && $token !== '' && preg_match('/^[A-Za-z0-9_\-\.=%+\/]{8,512}$/', $token)) {
         foreach (SITE_API_BASES as $base) {
             $base = rtrim($base, '/');
             [$code, $body] = http_request('GET', $base . '/api/me', [
