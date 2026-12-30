@@ -1,0 +1,16 @@
+# Guard for the game archive uploads (inherited by all subfolders).
+# No directory listings, no PHP/script execution, no dotfile leaks.
+Options -Indexes -ExecCGI
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(php\d*|phtml|phar|cgi|pl|py|rb|sh|bash)$">
+  Require all denied
+</FilesMatch>
+
+# HTML/JS/SVG uploads are served as downloads, never rendered on our origin.
+<FilesMatch "\.(html?|xhtml|svg|js|mjs|xml)$">
+  Header set Content-Disposition "attachment"
+</FilesMatch>

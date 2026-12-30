@@ -8,3 +8,8 @@ venv/
 # ── Local scratch / editor noise ──
 *.swp
 .DS_Store
+
+# ── Game archive uploads (live server stores user content here) ──
+uploads/games/*
+!uploads/games/.gitkeep
+!uploads/games/.htaccess

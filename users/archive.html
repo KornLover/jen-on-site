@@ -3,28 +3,90 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>Welcome to jen-on!</title>
-    <link rel="stylesheet" href="main.css">
-    <link rel="stylesheet" href="profile.css">
-    <link rel="stylesheet" href="/palettes/jen-on-main.css">
+    <title>Archive — jen-on.top</title>
+    <link rel="stylesheet" href="main.css" />
+    <link rel="stylesheet" href="archive.css" />
+    <link rel="stylesheet" href="/palettes/jen-on-main.css" />
   </head>
   <body>
     <div class="page-title">
     Jen-On Top!
     </div>
     <h1>Archive</h1>
-    <br>
+    <br />
     <nav class="nav-bar">
-		<a class="nav-bar__link" href="/users/posts.html">Posts</a>
-	    <a class="nav-bar__link" href="/users/archive.html">Archive &larr;</a>
-        <a class="nav-bar__link" href="/users/home.html">Home</a>	
-		<a class="nav-bar__link" href="/scribevg/">Write</a>
-	</nav>
-    <hr>
-    <br>
-    <table id="indexlist">
-     <tr class="even|odd">
-      <td class="indexcolicon">    ← the file-type icon
-      <td class="indexcolname">    ← name (the link lives here)
-      <td class="indexcollastmod"> ← modified date
-      <td class="indexcolsize">    ← size
+      <a class="nav-bar__link" href="/users/posts.html">Posts</a>
+      <a class="nav-bar__link" href="/users/archive.html">Archive &larr;</a>
+      <a class="nav-bar__link" href="/users/home.html">Home</a>
+      <a class="nav-bar__link" href="/users/chat.html">Chat</a>
+      <a class="nav-bar__link" href="/scribevg/">Write</a>
+    </nav>
+    <hr />
+    <main class="archive-wrap">
+      <section class="archive-hero">
+        <div>
+          <h2>Game Archive</h2>
+          <p class="archive-blurb">Community-made games, saved under <code>uploads/games/username:userid/game name/files</code>.</p>
+        </div>
+        <div id="whoami" class="archive-user" aria-live="polite">Checking sign-in…</div>
+      </section>
+
+      <section class="panel" id="uploadPanel">
+        <div class="panel__head">
+          <h2>Upload a game</h2>
+          <span class="panel__dest" id="destPreview">uploads/games/&lt;username&gt;:&lt;userid&gt;/&lt;game name&gt;/files</span>
+        </div>
+        <p id="loginNote" class="login-note hidden">Please <a href="/users/login.html">log in</a> to upload a game.</p>
+        <form id="uploadForm" class="upload-form" method="post" action="/games.php" enctype="multipart/form-data">
+          <fieldset id="uploadFields" class="upload-fields" disabled>
+            <div class="field">
+              <label for="gameName">Game name</label>
+              <input id="gameName" name="game" type="text" maxlength="80" required
+                     placeholder="My Cozy Rogue" autocomplete="off" />
+            </div>
+
+            <div class="upload-grid">
+              <div class="field">
+                <label for="gameFiles">Game files <span class="hint">pick files, or use the folder picker to keep your folder structure</span></label>
+                <div class="file-picker">
+                  <input id="gameFiles" name="files[]" type="file" multiple />
+                  <button id="chooseFolderBtn" class="btn" type="button">Choose folder…</button>
+                  <input id="gameFolder" type="file" webkitdirectory directory multiple class="hidden-input" tabindex="-1" aria-hidden="true" />
+                </div>
+                <div id="fileSummary" class="hint">No files selected yet.</div>
+                <div id="fileList" class="file-list" aria-live="polite"></div>
+              </div>
+
+              <div class="field">
+                <label for="gameThumb">Thumbnail <span class="hint">optional — PNG, JPG, WebP or GIF</span></label>
+                <input id="gameThumb" name="thumbnail" type="file"
+                       accept="image/png,image/jpeg,image/webp,image/gif" />
+                <div id="thumbPreview" class="thumb-preview">No thumbnail yet</div>
+              </div>
+            </div>
+
+            <div class="upload-actions">
+              <button id="uploadBtn" class="btn btn--primary" type="submit">Upload game</button>
+              <span class="hint">Thumbs go to <code>thumbnail.png</code> beside <code>files/</code>; files keep their names inside <code>files/</code>.</span>
+            </div>
+            <p id="uploadResult" class="result" role="status" aria-live="polite"></p>
+          </fieldset>
+        </form>
+      </section>
+
+      <section class="archive-list" aria-labelledby="gamesHeading">
+        <div class="list-head">
+          <h2 id="gamesHeading">Games <span id="gameCount" class="count"></span></h2>
+          <label class="search-label">
+            <span class="visually-hidden">Search games</span>
+            <input id="search" type="search" placeholder="Search games or players…" autocomplete="off" />
+          </label>
+        </div>
+        <div id="gamesGrid" class="games-grid">
+          <p class="empty">Loading the archive…</p>
+        </div>
+      </section>
+    </main>
+    <script src="archive.js" defer></script>
+  </body>
+</html>
