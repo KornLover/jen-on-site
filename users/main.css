@@ -7,6 +7,12 @@ h1 {
 body { 
   background: var(--color-bg); 
   color: var(--color-text);
+  /* Vertically flipped faux3d extrusion: mirrors the palette's (-x, +y) to (-x, -y). */
+  --faux3d-flipped:
+    -1px -1px 0 var(--faux3d-depth),
+    -2px -2px 0 var(--faux3d-depth),
+    -3px -3px 0 var(--faux3d-depth),
+    -4px -4px 0 var(--faux3d-depth);
 }
 .video-player {
   margin: 25px;
@@ -34,25 +40,31 @@ hr {
 }
 .nav-bar__link {
   font-size: 25px;
-  text-shadow: -1px 1px 1px black;
-  -webkit-text-stroke: 1px #FFBD8A;
+  color: var(--color-yellow-300);
+  -webkit-text-stroke: 1px var(--color-outline);
+  text-shadow: var(--faux3d-flipped);
   margin: 15px;
-  color: #FFD0AD;
 }
 .nav-bar__link:active {
   font-size: 24px;
-  text-shadow: 1px -1px 1px black;
   -webkit-text-stroke: 1px var(--color-outline);
   margin: 16px;
-  color: var(--color-text);
+  color: var(--color-yellow-300);
+  /* Darker faux3d depth on press. */
+  --faux3d-flipped:
+    -1px -1px 0 var(--color-orange-800),
+    -2px -2px 0 var(--color-orange-800),
+    -3px -3px 0 var(--color-orange-800),
+    -4px -4px 0 var(--color-orange-800);
+  text-shadow: var(--faux3d-flipped);
 }
 .page-title {
   margin: 25px;
   font-size: 48px;
   font-weight: bold;
-  color: var(--color-text);
+  color: var(--color-yellow-300);
   -webkit-text-stroke: 1px var(--color-outline);
-  text-shadow: -4px 0 0 var(--color-faux3d-text-side);
+  text-shadow: var(--faux3d-flipped);
   -webkit-background-clip: text;
   background-clip: text;
 }
