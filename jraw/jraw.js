@@ -128,6 +128,10 @@
     marker:  { hard: 0,   alphaMul: 0.45, sizeMul: 1.2 },
     blender: { hard: 1,   alphaMul: 0.25, sizeMul: 1.4 },
     eraser:  { hard: 0.3, alphaMul: 0.9,  sizeMul: 1.0 },
+    grass:   { hard: 0,   alphaMul: 1.0,  sizeMul: 3.0, custom: "grass", spaceMul: 4.0 },
+    fern:    { hard: 0,   alphaMul: 1.0,  sizeMul: 2.6, custom: "fern",  spaceMul: 4.5 },
+    bloom:   { hard: 0,   alphaMul: 1.0,  sizeMul: 3.0, custom: "bloom", spaceMul: 4.5 },
+    stucco:  { hard: 0,   alphaMul: 1.0,  sizeMul: 2.4, custom: "stucco", spaceMul: 2.2 },
   };
 
   let stroke = null;
@@ -163,6 +167,406 @@
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
+  /* ── painterly nature brushes ──
+     Each clump is stamped from the pointer (the base) and grows upward.
+     Blades are tapered ribbons filled with vertical gradients so the
+     green fades through lime into pale, painterly white tips. */
+  const GREENS = {
+    deep:  ["#1d4a2a", "#245a32", "#2e6a39", "#377843"],
+    mid:   ["#3f8a49", "#4b9951", "#58a65b", "#66b466"],
+    light: ["#7fc275", "#95d084", "#abe095", "#c4eba8"],
+    pale:  "#edf8dc",
+    white: "#ffffff",
+  };
+
+  function rand(min, max) { return min + Math.random() * (max - min); }
+  function pick(list) { return list[(Math.random() * list.length) | 0]; }
+  function mixHex(a, b, t) {
+    const ca = hexRgb(a), cb = hexRgb(b);
+    const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
+    return "#" + c.map(x => x.toString(16).padStart(2, "0")).join("");
+  }
+  function rgbaHex(hex, a) {
+    const [r, g, b] = hexRgb(hex);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+  function quadPoint(p0, p1, p2, t) {
+    const m = 1 - t;
+    return {
+      x: m * m * p0.x + 2 * m * t * p1.x + t * t * p2.x,
+      y: m * m * p0.y + 2 * m * t * p1.y + t * t * p2.y,
+      dx: 2 * m * (p1.x - p0.x) + 2 * t * (p2.x - p1.x),
+      dy: 2 * m * (p1.y - p0.y) + 2 * t * (p2.y - p1.y),
+    };
+  }
+
+  // A curved, tapered blade from (x0,y0) to (x1,y1) with a quad control point.
+  function curvedBlade(ctx, x0, y0, cx, cy, x1, y1, width, stops, alpha) {
+    const N = 11;
+    const pts = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, m = 1 - t;
+      const x = m * m * x0 + 2 * m * t * cx + t * t * x1;
+      const y = m * m * y0 + 2 * m * t * cy + t * t * y1;
+      const dx = 2 * m * (cx - x0) + 2 * t * (x1 - cx);
+      const dy = 2 * m * (cy - y0) + 2 * t * (y1 - cy);
+      const len = Math.hypot(dx, dy) || 1;
+      const w = Math.max(0.15, width * Math.pow(1 - t, 0.72));
+      pts.push({ x: x + (-dy / len) * w, y: y + (dx / len) * w,
+                 rx: x - (-dy / len) * w, ry: y - (dx / len) * w });
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].rx, pts[i].ry);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const [stop, color] of stops) g.addColorStop(stop, color);
+    ctx.fillStyle = g;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  }
+
+  function strokeQuad(ctx, p0, p1, p2, width, stops, alpha) {
+    const N = 14;
+    ctx.lineCap = "round";
+    for (let i = 0; i < N; i++) {
+      const a = quadPoint(p0, p1, p2, i / N);
+      const b = quadPoint(p0, p1, p2, (i + 1) / N);
+      const g = ctx.createLinearGradient(p0.x, p0.y, p2.x, p2.y);
+      for (const [stop, color] of stops) g.addColorStop(stop, color);
+      ctx.strokeStyle = g;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = Math.max(0.6, width * (1 - i / N * 0.8));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+
+  function grassSwoopStops(base) {
+    return [
+      [0, base],
+      [0.29, pick(GREENS.mid)],
+      [0.55, pick(GREENS.light)],
+      [0.74, GREENS.pale],
+      [0.88, GREENS.white],
+      [1, GREENS.white],
+    ];
+  }
+
+  function paintGrass(ctx, x, y, r, alpha) {
+    const H = r * 4.0;
+    const baseY = y + r * 0.08;
+
+    // Multi-green feathery base: broad overlapping leaf blades.
+    const baseBlades = 9 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < baseBlades; i++) {
+      const x0 = x + rand(-r * 0.28, r * 0.28);
+      const len = H * rand(0.42, 0.88);
+      const lean = rand(-0.85, 0.85);
+      const tipX = x0 + lean * r * 0.55;
+      const tipY = baseY - len;
+      const ctrlX = x0 + lean * r * 0.25 + rand(-r * 0.16, r * 0.16);
+      const ctrlY = baseY - len * rand(0.42, 0.58);
+      const w = Math.max(1.1, r * rand(0.12, 0.21));
+      const stops = [
+        [0, pick(GREENS.deep)],
+        [0.4, pick(GREENS.mid)],
+        [0.75, pick(GREENS.light)],
+        [1, Math.random() < 0.35 ? GREENS.pale : pick(GREENS.light)],
+      ];
+      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w, stops,
+                  alpha * rand(0.48, 0.72));
+    }
+
+    // Thin, varied curved vertical swoops fading green -> white at the ends.
+    const swoops = 15 + ((Math.random() * 5) | 0);
+    for (let i = 0; i < swoops; i++) {
+      const x0 = x + rand(-r * 0.3, r * 0.3);
+      const len = H * rand(0.68, 1.12) * (i < 4 ? 1.05 : 1);
+      const lean = rand(-1.15, 1.15);
+      const tipX = x0 + lean * r * 0.54;
+      const tipY = baseY - len;
+      const ctrlX = x0 + lean * r * 0.18 + rand(-r * 0.3, r * 0.3);
+      const ctrlY = baseY - len * rand(0.4, 0.66);
+      const w = Math.max(0.55, r * rand(0.026, 0.052));
+      const base = pick(GREENS.deep.concat(GREENS.mid));
+      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w,
+                  grassSwoopStops(base), alpha * rand(0.68, 0.92));
+    }
+
+    // A few bright, hair-thin wisps catch the light at the very ends.
+    const wisps = 4 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < wisps; i++) {
+      const x0 = x + rand(-r * 0.22, r * 0.22);
+      const len = H * rand(0.78, 1.16);
+      const tipX = x0 + rand(-0.95, 0.95) * r * 0.55;
+      curvedBlade(ctx, x0, baseY - len * 0.22,
+                  x0 + rand(-r * 0.22, r * 0.22), baseY - len * 0.62,
+                  tipX, baseY - len, Math.max(0.4, r * 0.015),
+                  [[0, GREENS.light[2]], [0.55, GREENS.pale], [1, GREENS.white]],
+                  alpha * rand(0.5, 0.8));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paintFern(ctx, x, y, r, alpha) {
+    const H = r * 3.5;
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const p0 = { x, y: y + r * 0.08 };
+    const p1 = { x: x + dir * r * 0.12, y: y - H * 0.58 };
+    const p2 = { x: x + dir * r * rand(0.75, 1.15), y: y - H * rand(0.9, 1.03) };
+
+    // Arching stem / rachis
+    strokeQuad(ctx, p0, p1, p2, Math.max(1.1, r * 0.055), [
+      [0, pick(GREENS.deep)], [0.55, pick(GREENS.mid)],
+      [0.88, pick(GREENS.light)], [1, GREENS.pale],
+    ], alpha * 0.9);
+
+    // Paired leaflets shrinking toward the tip, painted in layered greens.
+    const pairs = 13;
+    for (let i = 1; i <= pairs; i++) {
+      const t = i / (pairs + 1);
+      const pt = quadPoint(p0, p1, p2, t);
+      const len0 = Math.hypot(pt.dx, pt.dy) || 1;
+      const tx = pt.dx / len0, ty = pt.dy / len0;
+      const nx = -ty, ny = tx;
+      const leafLen = r * (0.62 * Math.pow(1 - t, 0.72) + 0.09) * rand(0.82, 1.12);
+      const leafW = Math.max(0.7, leafLen * rand(0.16, 0.24));
+      for (const side of [-1, 1]) {
+        // Alternate sides slightly so the frond feels hand-painted.
+        if (side === 1 && i % 3 === 0) continue;
+        const angleUp = rand(-0.35, 0.15);
+        const dx = (nx * side + tx * angleUp) * leafLen;
+        const dy = (ny * side + ty * angleUp) * leafLen;
+        const baseX = pt.x, baseY = pt.y;
+        const tipX = baseX + dx, tipY = baseY + dy;
+        const ctrlX = baseX + dx * 0.65 - side * ny * leafLen * 0.22;
+        const ctrlY = baseY + dy * 0.65 + side * nx * leafLen * 0.22;
+        curvedBlade(ctx, baseX, baseY, ctrlX, ctrlY, tipX, tipY, leafW, [
+          [0, pick(GREENS.deep)],
+          [0.38, pick(GREENS.mid)],
+          [0.8, pick(GREENS.light)],
+          [1, Math.random() < 0.45 ? GREENS.pale : pick(GREENS.light)],
+        ], alpha * rand(0.55, 0.82));
+      }
+    }
+
+    // Soft central tip sprout
+    curvedBlade(ctx, p2.x, p2.y, p2.x + dir * r * 0.12, p2.y - r * 0.26,
+                p2.x + dir * r * 0.22, p2.y - r * 0.42,
+                Math.max(0.6, r * 0.045),
+                [[0, pick(GREENS.mid)], [0.6, pick(GREENS.light)], [1, GREENS.white]],
+                alpha * 0.8);
+    ctx.globalAlpha = 1;
+  }
+
+  function petalGradient(ctx, cx, cy, r, inner, outer) {
+    const g = ctx.createRadialGradient(cx, cy, r * 0.04, cx, cy, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
+    return g;
+  }
+
+  function paintFlower(ctx, cx, cy, radius, color, alpha) {
+    const petals = 5 + ((Math.random() * 2) | 0);
+    const petalLen = Math.max(1.3, radius);
+    const petalW = Math.max(0.75, petalLen * rand(0.38, 0.5));
+    const light = mixHex(color, "#ffffff", 0.62);
+    const mid = mixHex(color, "#ffffff", 0.24);
+    const deep = mixHex(color, "#4a2438", 0.16);
+    const rot = rand(0, Math.PI * 2);
+    for (let i = 0; i < petals; i++) {
+      const a = rot + (i / petals) * Math.PI * 2 + rand(-0.06, 0.06);
+      ctx.save();
+      ctx.translate(cx + Math.cos(a) * petalLen * 0.42, cy + Math.sin(a) * petalLen * 0.42);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, petalLen * 0.52, petalW, 0, 0, Math.PI * 2);
+      ctx.fillStyle = petalGradient(ctx, 0, 0, petalLen * 0.58, light, mid);
+      ctx.globalAlpha = alpha * rand(0.72, 0.92);
+      ctx.fill();
+      // Pale painted tip highlight
+      ctx.beginPath();
+      ctx.ellipse(petalLen * 0.14, 0, petalLen * 0.23, petalW * 0.48, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.4)";
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fill();
+      ctx.restore();
+    }
+    // Warm center
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(0.8, radius * 0.28), 0, Math.PI * 2);
+    ctx.fillStyle = "#f3cc63";
+    ctx.globalAlpha = alpha * 0.95;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx - radius * 0.07, cy - radius * 0.07, Math.max(0.4, radius * 0.11), 0, Math.PI * 2);
+    ctx.fillStyle = "#fff3bd";
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function paintBloom(ctx, x, y, r, alpha, color) {
+    const H = r * 3.0;
+    const stems = 3 + ((Math.random() * 3) | 0);
+    const stemBaseY = y + r * 0.08;
+    for (let i = 0; i < stems; i++) {
+      const bx = x + rand(-r * 0.22, r * 0.22);
+      const lean = rand(-1.0, 1.0);
+      const len = H * rand(0.58, 1.0);
+      const tx = x + bx - x + lean * r * 0.55;
+      const tipY = stemBaseY - len;
+      const ctrlX = bx + lean * r * 0.16 + rand(-r * 0.14, r * 0.14);
+      const ctrlY = stemBaseY - len * rand(0.45, 0.62);
+      curvedBlade(ctx, bx, stemBaseY, ctrlX, ctrlY, tx, tipY,
+                  Math.max(0.65, r * 0.035),
+                  [[0, pick(GREENS.deep)], [0.52, pick(GREENS.mid)],
+                   [0.9, pick(GREENS.light)], [1, GREENS.pale]],
+                  alpha * rand(0.78, 0.95));
+
+      // Small paired leaves on the lower stem
+      for (let l = 0; l < 2; l++) {
+        const t = rand(0.2, 0.52);
+        const p = quadPoint({ x: bx, y: stemBaseY }, { x: ctrlX, y: ctrlY },
+                            { x: tx, y: tipY }, t);
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const leafLen = r * rand(0.25, 0.42);
+        curvedBlade(ctx, p.x, p.y,
+                    p.x + side * leafLen * 0.55, p.y - leafLen * 0.22,
+                    p.x + side * leafLen, p.y - leafLen * 0.42,
+                    Math.max(0.55, leafLen * 0.17),
+                    [[0, pick(GREENS.deep)], [0.45, pick(GREENS.mid)],
+                     [1, pick(GREENS.light)]],
+                    alpha * rand(0.6, 0.82));
+      }
+
+      // Main blossom plus occasionally a side bud
+      const headR = r * rand(0.22, 0.36);
+      paintFlower(ctx, tx, tipY, headR, color, alpha * rand(0.82, 1));
+      if (Math.random() < 0.35) {
+        const p = quadPoint({ x: bx, y: stemBaseY }, { x: ctrlX, y: ctrlY },
+                            { x: tx, y: tipY }, rand(0.62, 0.78));
+        paintFlower(ctx, p.x + rand(-r * 0.18, r * 0.18), p.y - r * 0.12,
+                    headR * rand(0.55, 0.75), color, alpha * 0.85);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paintStucco(ctx, x, y, r, alpha, color) {
+    const light = mixHex(color, "#ffffff", 0.5);
+    const midLight = mixHex(color, "#ffffff", 0.24);
+    const shade = mixHex(color, "#2c2438", 0.26);
+    const deepShade = mixHex(color, "#1d1726", 0.42);
+    const sparkle = mixHex(color, "#ffffff", 0.8);
+
+    // 1) Fuzz base — soft, overlapping tonal clouds give the plaster body.
+    ctx.globalAlpha = alpha;
+    const fuzz = 24;
+    for (let i = 0; i < fuzz; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * r * 0.72;
+      const bx = x + Math.cos(a) * d;
+      const by = y + Math.sin(a) * d;
+      const br = Math.max(0.8, r * rand(0.16, 0.44) * (1 - d / (r * 1.9)));
+      const tone = Math.random() < 0.55 ? light : midLight;
+      const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      g.addColorStop(0, rgbaHex(tone, rand(0.18, 0.34)));
+      g.addColorStop(0.55, rgbaHex(tone, rand(0.06, 0.13)));
+      g.addColorStop(1, rgbaHex(tone, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      if (i % 5 === 0) {
+        // subtle darker undertone patch
+        const sg = ctx.createRadialGradient(bx + br * 0.15, by + br * 0.2, 0,
+                                            bx + br * 0.15, by + br * 0.2, br * 0.8);
+        sg.addColorStop(0, rgbaHex(shade, 0.12));
+        sg.addColorStop(1, rgbaHex(shade, 0));
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(bx + br * 0.15, by + br * 0.2, br * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // 2) Static grain — scattered pinpoint speckles like broadcast static.
+    const specks = 54;
+    for (let i = 0; i < specks; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * r * 0.92;
+      const sx = x + Math.cos(a) * d;
+      const sy = y + Math.sin(a) * d;
+      const sr = Math.max(0.45, r * rand(0.009, 0.024));
+      const tone = Math.random() < 0.55 ? sparkle : deepShade;
+      ctx.fillStyle = rgbaHex(tone, alpha * rand(0.35, 0.75));
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3) Stucco bumps — tiny embossed grains with shadow + light facets.
+    const bumps = 34;
+    for (let i = 0; i < bumps; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * r * 0.82;
+      const bx = x + Math.cos(a) * d;
+      const by = y + Math.sin(a) * d;
+      const br = Math.max(0.55, r * rand(0.022, 0.07));
+      const rot = rand(0, Math.PI * 2);
+      // shadow side
+      ctx.fillStyle = rgbaHex(deepShade, alpha * rand(0.32, 0.58));
+      ctx.beginPath();
+      ctx.ellipse(bx + br * 0.32, by + br * 0.42, br, br * rand(0.6, 0.92), rot, 0, Math.PI * 2);
+      ctx.fill();
+      // lit face
+      ctx.fillStyle = rgbaHex(Math.random() < 0.4 ? sparkle : light, alpha * rand(0.38, 0.7));
+      ctx.beginPath();
+      ctx.ellipse(bx - br * 0.12, by - br * 0.16, br * 0.78, br * rand(0.48, 0.78), rot, 0, Math.PI * 2);
+      ctx.fill();
+      // occasional dark pit / grit
+      if (i % 4 === 0) {
+        ctx.fillStyle = rgbaHex(shade, alpha * 0.55);
+        ctx.beginPath();
+        ctx.arc(bx + rand(-br, br), by + rand(-br, br), Math.max(0.35, br * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 4) Short trowel drags — painterly ridges breaking up the static pattern.
+    const drags = 11;
+    for (let i = 0; i < drags; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * r * 0.66;
+      const cx = x + Math.cos(a) * d;
+      const cy = y + Math.sin(a) * d;
+      const len = r * rand(0.1, 0.26);
+      const nx = cx + rand(-len, len), ny = cy + rand(-len, len);
+      const tone = Math.random() < 0.55 ? light : shade;
+      ctx.strokeStyle = rgbaHex(tone, alpha * rand(0.22, 0.46));
+      ctx.lineWidth = Math.max(0.5, r * rand(0.016, 0.034));
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.quadraticCurveTo(cx + rand(-len, len), cy + rand(-len, len), nx, ny);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paintStamp(ctx, x, y, r, color, alpha, hardness, erase, cfg) {
+    if (cfg && cfg.custom) {
+      ctx.save();
+      ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
+      if (cfg.custom === "grass") paintGrass(ctx, x, y, r, alpha);
+      else if (cfg.custom === "fern") paintFern(ctx, x, y, r, alpha);
+      else if (cfg.custom === "bloom") paintBloom(ctx, x, y, r, alpha, color);
+      else if (cfg.custom === "stucco") paintStucco(ctx, x, y, r, alpha, color);
+      ctx.restore();
+      return;
+    }
+    stamp(ctx, x, y, r, color, alpha, hardness, erase);
+  }
+
   function sampledColorAt(x, y, r) {
     const s = Math.max(2, Math.round(r));
     const d = vctx.getImageData(Math.max(0, x - s), Math.max(0, y - s), s * 2, s * 2).data;
@@ -183,13 +587,15 @@
     return pts;
   }
 
-  function stampLine(ctx, from, to, radius, color, alpha, hardness, erase, spacing) {
+  function stampLine(ctx, from, to, radius, color, alpha, hardness, erase, spacing, cfg) {
     const dist = Math.hypot(to.x - from.x, to.y - from.y);
     const steps = Math.max(1, Math.floor(dist / spacing));
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const p = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
-      for (const sp of symmetryPoints(p)) stamp(ctx, sp.x, sp.y, radius, color, alpha, hardness, erase);
+      for (const sp of symmetryPoints(p)) {
+        paintStamp(ctx, sp.x, sp.y, radius, color, alpha, hardness, erase, cfg);
+      }
     }
     return steps * spacing;
   }
@@ -218,7 +624,10 @@
       color: settings.tool === "blender" ? (sampledColorAt(p.x, p.y, settings.size) || settings.color) : settings.color,
     };
     const r = effectiveRadius(stroke.pressure);
-    for (const sp of symmetryPoints(p)) stamp(l.ctx, sp.x, sp.y, r, stroke.color, settings.alpha * cfg.alphaMul, hardnessOf(cfg), stroke.erase);
+    for (const sp of symmetryPoints(p)) {
+      paintStamp(l.ctx, sp.x, sp.y, r, stroke.color,
+                 settings.alpha * cfg.alphaMul, hardnessOf(cfg), stroke.erase, cfg);
+    }
     render();
   });
 
@@ -230,11 +639,14 @@
     const speed = Math.hypot(p.x - stroke.last.x, p.y - stroke.last.y);
     stroke.pressure = realPressure(e) ?? simPressure(speed);
     const r = effectiveRadius(stroke.pressure);
-    const step = Math.max(1, r * 2 * settings.spacing);
+    const step = Math.max(1, r * 2 * settings.spacing * (stroke.cfg.spaceMul || 1));
 
     stroke.carry += speed;
     if (stroke.carry < step) return;
-    const consumed = stampLine(stroke.l.ctx, stroke.last, p, r, stroke.color, settings.alpha * stroke.cfg.alphaMul, hardnessOf(stroke.cfg), stroke.erase, step);
+    const consumed = stampLine(stroke.l.ctx, stroke.last, p, r, stroke.color,
+                               settings.alpha * stroke.cfg.alphaMul,
+                               hardnessOf(stroke.cfg), stroke.erase, step,
+                               stroke.cfg);
     stroke.carry -= consumed || step;
     stroke.last = p;
 

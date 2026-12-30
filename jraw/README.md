@@ -3,8 +3,12 @@
 A standalone, dependency-free drawing web app (GPLv3). Layers with blend modes,
 pressure-aware brushes (real stylus pressure or velocity simulation), soft
 airbrush, smudge blender, eraser, eyedropper, symmetry painting, undo/redo,
-PNG export and 512×512 sticker export. All code is original — nothing is
-copied from Krita or any other project.
+PNG export and 512×512 sticker export. It also includes procedural painterly
+nature brushes — long grass (multi-green feathery clumps with curved
+green-to-white swoops), fern sprigs, and wildflowers — stamped from the pointer
+upward, plus a stucco brush that layers a fuzzy plaster base with static grain
+and embossed bumps. All code is original — nothing is copied from Krita or any
+other project.
 
 ## Run
 

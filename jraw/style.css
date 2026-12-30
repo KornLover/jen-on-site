@@ -55,7 +55,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .pane__body--tight { padding: 8px 10px; flex: 1 1 auto; }
 
 /* tools */
-.tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+.tool-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 14px; }
 .tool {
   border: 1px solid var(--pane-border); background: #fff; border-radius: var(--radius-sm);
   font-size: 17px; height: 40px; cursor: pointer; color: var(--ink);
@@ -175,4 +175,5 @@ dialog::backdrop { background: rgba(36,48,68,.35); }
 @media (max-width: 900px) {
   .pane.tools { flex-basis: 170px; }
   .pane.right { flex-basis: 190px; }
+  .tool-grid { grid-template-columns: repeat(3, 1fr); }
 }
