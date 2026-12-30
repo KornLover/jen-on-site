@@ -39,6 +39,23 @@
         <a id="newPostBtn" class="btn btn--primary" href="#composer">＋ Post</a>
       </section>
 
+      <section class="cat-box" id="catBox" aria-labelledby="catHeading">
+        <div class="cat-box__head">
+          <h2 id="catHeading" class="cat-box__title">Categories</h2>
+          <div id="catFilter" class="cat-filter" role="group" aria-label="Filter posts by category"></div>
+        </div>
+        <div class="cat-manage">
+          <form id="catForm" class="cat-form hidden">
+            <label class="visually-hidden" for="catName">New post category</label>
+            <input id="catName" name="name" type="text" maxlength="40" autocomplete="off"
+                   placeholder="Propose a category…" />
+            <button id="catBtn" class="btn btn--small" type="submit">Propose</button>
+          </form>
+          <p id="catResult" class="posts-result" role="status" aria-live="polite"></p>
+          <div id="catPending" class="cat-pending hidden"></div>
+        </div>
+      </section>
+
       <p id="loginNote" class="hidden">
         <a class="btn btn--small" href="/users/login.html">Log in</a> to write a post.
       </p>
@@ -51,6 +68,10 @@
                     placeholder="Say something…"></textarea>
           <div class="composer__count" id="postCount">0 / 4000</div>
           <div class="composer__row">
+            <label class="composer__cat">
+              <span>Category</span>
+              <select id="postCategory" name="category"></select>
+            </label>
             <label class="composer__file">
               <span>Image (optional)</span>
               <input id="postImage" name="image" type="file"

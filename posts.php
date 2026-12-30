@@ -11,8 +11,19 @@
  *   GET  posts.php?action=whoami
  *   GET  posts.php?action=list
  *   GET  posts.php?action=image&owner=username:uid&file=<random>.<ext>
- *   POST posts.php                  multipart: text, image (optional)
+ *   GET  posts.php?action=categories
+ *   POST posts.php                  multipart: text, category, image (optional)
  *   POST posts.php?action=delete    form field: id
+ *   POST posts.php?action=category  form field: name (instant for uid 1; else proposal)
+ *   POST posts.php?action=vote-category  form fields: id, vote=yes|no
+ *
+ * Post categories live in uploads/posts/categories.json:
+ *   official: [name, ...]
+ *   pending:  [{ id, name, by, by_uid, created, votes: {uid: yes|no} }]
+ * Any signed-in user can propose a category; other signed-in users vote
+ * yes/no and it becomes official once yes votes outnumber no votes (at
+ * least one yes). The site owner (uid 1) adds categories instantly and
+ * their yes vote officializes a proposal immediately.
  *
  * Identity comes from the site's signed-in session (jen_session cookie),
  * validated server-side by asking the local Flask API (`/api/me`). No
@@ -33,6 +44,11 @@ const MAX_POST_CHARS = 4000;
 const MAX_POST_BYTES = 8 * 1024 * 1024;   // 8 MiB image attachment (same as upload.php)
 const MAX_LISTED_POSTS = 100;
 const SITE_API_BASES = ['http://127.0.0.1:8080', 'https://jen-on.top'];
+const CATEGORY_FILE = POST_ROOT . '/categories.json';
+const DEFAULT_OFFICIAL_CATEGORIES = ['General', 'vote-creation'];
+const MAX_CATEGORY_NAME = 40;
+const MAX_PENDING_CATEGORIES = 50;
+const OWNER_UID = '1';
 
 /* ───────────────────────── response helpers ───────────────────────── */
 
@@ -245,6 +261,191 @@ function clean_post_text(string $raw): string
     return $raw;
 }
 
+function clean_category_name(string $raw): string
+{
+    $raw = str_replace("\0", '', $raw);
+    $raw = preg_replace('/[\x00-\x1F\x7F]+/u', '', $raw) ?? '';
+    $raw = preg_replace('/\s+/u', ' ', $raw) ?? '';
+    $raw = trim($raw);
+    if (u_len($raw) > MAX_CATEGORY_NAME) {
+        $raw = rtrim(u_cut($raw, MAX_CATEGORY_NAME));
+    }
+    return $raw;
+}
+
+function valid_category_name(string $name): bool
+{
+    if ($name === '' || u_len($name) > MAX_CATEGORY_NAME) {
+        return false;
+    }
+    return (bool)preg_match('/^[\p{L}\p{N}][\p{L}\p{N} _.\-\'&!?+]*$/u', $name);
+}
+
+function category_key(string $name): string
+{
+    return function_exists('mb_strtolower') ? mb_strtolower($name, 'UTF-8') : strtolower($name);
+}
+
+function default_categories(): array
+{
+    return ['official' => DEFAULT_OFFICIAL_CATEGORIES, 'pending' => []];
+}
+
+function save_categories(array $cats): void
+{
+    ensure_dir(POST_ROOT);
+    $json = json_encode($cats, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    $tmp = CATEGORY_FILE . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, (string)$json, LOCK_EX) === false || !@rename($tmp, CATEGORY_FILE)) {
+        @unlink($tmp);
+        fail('Could not save categories — check permissions on /uploads/posts.', 500);
+    }
+    @chmod(CATEGORY_FILE, 0644);
+}
+
+function load_categories(): array
+{
+    ensure_dir(POST_ROOT);
+    if (!is_file(CATEGORY_FILE)) {
+        $cats = default_categories();
+        save_categories($cats);
+        return $cats;
+    }
+    $raw = @file_get_contents(CATEGORY_FILE);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($j)) {
+        return default_categories();
+    }
+
+    $official = [];
+    $seen = [];
+    $rawOfficial = isset($j['official']) && is_array($j['official']) ? $j['official'] : [];
+    foreach ($rawOfficial as $c) {
+        if (!is_string($c)) {
+            continue;
+        }
+        $c = clean_category_name($c);
+        if (!valid_category_name($c)) {
+            continue;
+        }
+        $k = category_key($c);
+        if (isset($seen[$k])) {
+            continue;
+        }
+        $seen[$k] = true;
+        $official[] = $c;
+    }
+    if (!$official) {
+        $official = DEFAULT_OFFICIAL_CATEGORIES;
+        foreach ($official as $c) {
+            $seen[category_key($c)] = true;
+        }
+    }
+
+    $pending = [];
+    $pendingIds = [];
+    $rawPending = isset($j['pending']) && is_array($j['pending']) ? $j['pending'] : [];
+    foreach ($rawPending as $p) {
+        if (!is_array($p)) {
+            continue;
+        }
+        $id = isset($p['id']) && is_string($p['id']) ? $p['id'] : '';
+        if (!preg_match('/^[a-f0-9]{12}$/', $id) || isset($pendingIds[$id])) {
+            continue;
+        }
+        $name = isset($p['name']) && is_string($p['name']) ? clean_category_name($p['name']) : '';
+        if (!valid_category_name($name)) {
+            continue;
+        }
+        $k = category_key($name);
+        if (isset($seen[$k])) {
+            continue;
+        }
+        $votes = [];
+        if (isset($p['votes']) && is_array($p['votes'])) {
+            foreach ($p['votes'] as $vuid => $v) {
+                if (!is_string($vuid) || !is_string($v)) {
+                    continue;
+                }
+                if ($v === 'yes' || $v === 'no') {
+                    $votes[substr($vuid, 0, 64)] = $v;
+                }
+            }
+        }
+        $pending[] = [
+            'id'      => $id,
+            'name'    => $name,
+            'by'      => isset($p['by']) && is_string($p['by']) ? substr($p['by'], 0, 64) : '',
+            'by_uid'  => isset($p['by_uid']) && is_string($p['by_uid']) ? substr($p['by_uid'], 0, 64) : '',
+            'created' => isset($p['created']) && is_int($p['created']) ? $p['created'] : time(),
+            'votes'   => $votes,
+        ];
+        $seen[$k] = true;
+        $pendingIds[$id] = true;
+    }
+
+    return ['official' => $official, 'pending' => $pending];
+}
+
+function category_lock()
+{
+    ensure_dir(POST_ROOT);
+    $fh = @fopen(CATEGORY_FILE . '.lock', 'c');
+    if ($fh) {
+        @flock($fh, LOCK_EX);
+    }
+    return $fh;
+}
+
+function category_unlock($fh): void
+{
+    if ($fh) {
+        @flock($fh, LOCK_UN);
+        @fclose($fh);
+    }
+}
+
+function category_view(array $p, string $viewerUid): array
+{
+    $yes = 0;
+    $no = 0;
+    foreach ($p['votes'] as $v) {
+        if ($v === 'yes') {
+            $yes++;
+        } elseif ($v === 'no') {
+            $no++;
+        }
+    }
+    $myVote = ($viewerUid !== '' && isset($p['votes'][$viewerUid])) ? $p['votes'][$viewerUid] : null;
+    return [
+        'id'          => $p['id'],
+        'name'        => $p['name'],
+        'by'          => $p['by'],
+        'by_uid'      => $p['by_uid'],
+        'created'     => $p['created'],
+        'yes'         => $yes,
+        'no'          => $no,
+        'my_vote'     => $myVote,
+        'votes_total' => $yes + $no,
+    ];
+}
+
+function categories_payload(array $cats, array $user): array
+{
+    $uid = $user['signedIn'] ? (string)$user['uid'] : '';
+    $pending = [];
+    foreach ($cats['pending'] as $p) {
+        $pending[] = category_view($p, $uid);
+    }
+    return [
+        'official'    => $cats['official'],
+        'pending'     => $pending,
+        'signedIn'    => (bool)$user['signedIn'],
+        'uid'         => $user['signedIn'] ? (string)$user['uid'] : null,
+        'can_instant' => $user['signedIn'] && (string)$user['uid'] === OWNER_UID,
+    ];
+}
+
 function valid_owner(string $owner): bool
 {
     return (bool)preg_match('/^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$/', $owner);
@@ -323,6 +524,11 @@ function build_post_entry(string $owner, string $jsonFile): ?array
         $imageUrl = '/posts.php?action=image&owner=' . rawurlencode($owner)
             . '&file=' . rawurlencode($imageFile);
     }
+    $category = isset($meta['category']) && is_string($meta['category'])
+        ? clean_category_name($meta['category']) : '';
+    if ($category === '' || !valid_category_name($category)) {
+        $category = 'General';
+    }
     $mtime = (int)@filemtime($full);
     return [
         'id'         => $id,
@@ -330,6 +536,7 @@ function build_post_entry(string $owner, string $jsonFile): ?array
         'owner_name' => $bits[0] ?? $owner,
         'owner_id'   => $bits[1] ?? '',
         'text'       => $text,
+        'category'   => $category,
         'image'      => $imageUrl,
         'created'    => isset($meta['created']) && is_int($meta['created']) ? $meta['created'] : $mtime,
         'updated'    => isset($meta['updated']) && is_int($meta['updated']) ? $meta['updated'] : $mtime,
@@ -419,6 +626,26 @@ function handle_create(array $user): void
         fail('Write something or attach an image.');
     }
 
+    $cats = load_categories();
+    $requestedCategory = clean_category_name((string)($_POST['category'] ?? ''));
+    if ($requestedCategory === '') {
+        $requestedCategory = 'General';
+    }
+    $matchedCategory = null;
+    foreach ($cats['official'] as $officialName) {
+        if (category_key($officialName) === category_key($requestedCategory)) {
+            $matchedCategory = $officialName;
+            break;
+        }
+    }
+    if ($matchedCategory === null) {
+        if (category_key($requestedCategory) === 'general' && !$cats['official']) {
+            $matchedCategory = 'General';
+        } else {
+            fail('Choose an official category (or propose it first).');
+        }
+    }
+
     $owner = $user['name'] . ':' . $user['uid'];
     $ownerDir = POST_ROOT . '/' . $owner;
     ensure_dir(POST_ROOT);
@@ -437,10 +664,11 @@ function handle_create(array $user): void
     $id = bin2hex(random_bytes(8));
     $now = time();
     $meta = [
-        'text'    => $text,
-        'image'   => $imageName,
-        'created' => $now,
-        'updated' => $now,
+        'text'     => $text,
+        'category' => $matchedCategory,
+        'image'    => $imageName,
+        'created'  => $now,
+        'updated'  => $now,
     ];
     if (!@file_put_contents($ownerDir . '/' . $id . '.json', json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT))) {
         fail('Server could not save the post — check permissions on /uploads/posts.', 500);
@@ -474,6 +702,123 @@ function handle_delete(array $user): void
         @unlink($ownerDir . '/' . $imageFile);
     }
     respond(true, ['deleted' => $id]);
+}
+
+/* ───────────────────────── categories ───────────────────────── */
+
+function handle_category_create(array $user): void
+{
+    $name = clean_category_name((string)($_POST['name'] ?? ''));
+    if (!valid_category_name($name)) {
+        fail("Category names must be 1–40 characters: letters, numbers, spaces, or . _ - ' & ! ? +");
+    }
+    $key = category_key($name);
+    $uid = (string)$user['uid'];
+    $lock = category_lock();
+    $cats = load_categories();
+    foreach ($cats['official'] as $c) {
+        if (category_key($c) === $key) {
+            category_unlock($lock);
+            fail('That category already exists.');
+        }
+    }
+    foreach ($cats['pending'] as $p) {
+        if (category_key($p['name']) === $key) {
+            category_unlock($lock);
+            fail('That category is already proposed — vote on it instead.');
+        }
+    }
+
+    if ($uid === OWNER_UID) {
+        $cats['official'][] = $name;
+        save_categories($cats);
+        $payload = categories_payload($cats, $user);
+        category_unlock($lock);
+        respond(true, array_merge($payload, [
+            'instant'  => true,
+            'category' => $name,
+        ]));
+    }
+
+    if (count($cats['pending']) >= MAX_PENDING_CATEGORIES) {
+        category_unlock($lock);
+        fail('Too many category proposals are pending right now.');
+    }
+    $id = bin2hex(random_bytes(6));
+    $proposal = [
+        'id'      => $id,
+        'name'    => $name,
+        'by'      => $user['name'],
+        'by_uid'  => $uid,
+        'created' => time(),
+        'votes'   => [],
+    ];
+    array_unshift($cats['pending'], $proposal);
+    save_categories($cats);
+    $payload = categories_payload($cats, $user);
+    $view = category_view($proposal, $uid);
+    category_unlock($lock);
+    respond(true, array_merge($payload, [
+        'instant'  => false,
+        'proposal' => $view,
+    ]));
+}
+
+function handle_category_vote(array $user): void
+{
+    $id = (string)($_POST['id'] ?? '');
+    $vote = (string)($_POST['vote'] ?? '');
+    if (!preg_match('/^[a-f0-9]{12}$/', $id)) {
+        fail('Unknown category proposal.', 404);
+    }
+    if ($vote !== 'yes' && $vote !== 'no') {
+        fail('Vote must be yes or no.');
+    }
+    $uid = (string)$user['uid'];
+    $lock = category_lock();
+    $cats = load_categories();
+    $idx = null;
+    foreach ($cats['pending'] as $i => $p) {
+        if ($p['id'] === $id) {
+            $idx = $i;
+            break;
+        }
+    }
+    if ($idx === null) {
+        category_unlock($lock);
+        fail('Unknown or already officialized category proposal.', 404);
+    }
+    $proposal = $cats['pending'][$idx];
+    if ((string)$proposal['by_uid'] === $uid) {
+        category_unlock($lock);
+        fail('You cannot vote on your own category proposal.');
+    }
+
+    $proposal['votes'][$uid] = $vote;
+    $yes = 0;
+    $no = 0;
+    foreach ($proposal['votes'] as $v) {
+        if ($v === 'yes') {
+            $yes++;
+        } elseif ($v === 'no') {
+            $no++;
+        }
+    }
+    $officialized = false;
+    if (($vote === 'yes' && $uid === OWNER_UID) || ($yes > $no && $yes >= 1)) {
+        $cats['official'][] = $proposal['name'];
+        array_splice($cats['pending'], $idx, 1);
+        $officialized = true;
+    } else {
+        $cats['pending'][$idx] = $proposal;
+    }
+    save_categories($cats);
+    $payload = categories_payload($cats, $user);
+    category_unlock($lock);
+    respond(true, array_merge($payload, [
+        'officialized' => $officialized,
+        'category'     => $proposal['name'],
+    ]));
 }
 
 /* ───────────────────────── image delivery ───────────────────────── */
@@ -534,6 +879,11 @@ if ($action === 'list') {
     respond(true, ['posts' => list_posts()]);
 }
 
+if ($action === 'categories') {
+    $u = resolve_user();
+    respond(true, categories_payload(load_categories(), $u));
+}
+
 if ($action === 'image') {
     send_image(
         (string)($_GET['owner'] ?? ''),
@@ -544,10 +894,16 @@ if ($action === 'image') {
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $u = resolve_user();
     if (!$u['signedIn']) {
-        fail('You must be signed in to post.', 401);
+        fail('You must be signed in.', 401);
     }
     if ($action === 'delete') {
         handle_delete($u);
+    }
+    if ($action === 'category') {
+        handle_category_create($u);
+    }
+    if ($action === 'vote-category') {
+        handle_category_vote($u);
     }
     handle_create($u);
 }
