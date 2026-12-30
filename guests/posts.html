@@ -37,8 +37,12 @@
       <section class="cat-box" id="catBox" aria-labelledby="catHeading">
         <div class="cat-box__head">
           <h2 id="catHeading" class="cat-box__title">Categories</h2>
+          <button id="catRequestBtn" class="btn btn--small" type="button"
+                  aria-pressed="false">＋ Request category</button>
           <div id="catFilter" class="cat-filter" role="group" aria-label="Filter posts by category"></div>
         </div>
+        <p id="catLoadError" class="posts-result posts-result--bad hidden"
+           role="status" aria-live="polite"></p>
       </section>
 
       <section class="vote-board hidden" id="voteBoard" aria-labelledby="voteBoardHeading">
@@ -101,6 +105,6 @@
     </main>
 
     <div class="ad-slot" data-jen-ad="banner"></div>
-    <script src="/users/posts.js" defer></script>
+    <script src="/users/posts.js?v=2" defer></script>
   </body>
 </html>

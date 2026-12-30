@@ -17,6 +17,8 @@
   const newPostBtn = $("#newPostBtn");
   const catSelect = $("#postCategory");
   const catFilter = $("#catFilter");
+  const catRequestBtn = $("#catRequestBtn");
+  const catLoadError = $("#catLoadError");
   const catForm = $("#catForm");
   const catName = $("#catName");
   const catBtn = $("#catBtn");
@@ -83,6 +85,12 @@
     if (voteLoginNote) voteLoginNote.classList.toggle("hidden", who.signedIn);
     const isOwner = who.signedIn && String(who.uid) === "1";
     if (catOwnerNote) catOwnerNote.classList.toggle("hidden", !isOwner);
+    const onBoard = activeCategory === VOTE_BOARD;
+    if (catRequestBtn) {
+      catRequestBtn.textContent = isOwner ? "＋ Add category" : "＋ Request category";
+      catRequestBtn.setAttribute("aria-pressed", String(onBoard));
+      catRequestBtn.classList.toggle("btn--primary", onBoard);
+    }
     if (!who.signedIn) return;
     if (catBtn) catBtn.textContent = isOwner ? "Add category" : "Propose";
     if (catName) catName.placeholder = isOwner ? "New category name (instant)…" : "Propose a category…";
@@ -267,10 +275,18 @@
       const r = await fetch("/posts.php?action=categories", { cache: "no-store" });
       const { json: j, text } = await readJson(r);
       if (!r.ok || !j || !j.ok) throw new Error(apiErrorMessage(j, text, r.status));
+      if (catLoadError) {
+        catLoadError.textContent = "";
+        catLoadError.classList.add("hidden");
+      }
       applyCategories(j);
     } catch (err) {
       const msg = err && err.message ? err.message : "network error";
       setCatResult(`Could not load categories (${msg}).`, true);
+      if (catLoadError) {
+        catLoadError.textContent = `Could not load categories (${msg}).`;
+        catLoadError.classList.remove("hidden");
+      }
     }
   }
 
@@ -294,6 +310,17 @@
       setCatResult(err && err.message ? err.message : "Could not vote.", true);
       button.disabled = false;
     }
+  }
+
+  if (catRequestBtn) {
+    catRequestBtn.addEventListener("click", () => {
+      const opening = activeCategory !== VOTE_BOARD;
+      setCategoryFilter(opening ? VOTE_BOARD : "");
+      if (opening) {
+        if (voteBoard) voteBoard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (who.signedIn && catName) catName.focus();
+      }
+    });
   }
 
   if (catForm) {
