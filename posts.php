@@ -20,10 +20,11 @@
  * Post categories live in uploads/posts/categories.json:
  *   official: [name, ...]
  *   pending:  [{ id, name, by, by_uid, created, votes: {uid: yes|no} }]
- * Any signed-in user can propose a category; other signed-in users vote
- * yes/no and it becomes official once yes votes outnumber no votes (at
- * least one yes). The site owner (uid 1) adds categories instantly and
- * their yes vote officializes a proposal immediately.
+ * Any signed-in user can propose a category on the vote-creation board;
+ * other signed-in users like/dislike (yes/no) it and it becomes official
+ * once yes votes outnumber no votes (at least one yes). The site owner
+ * (uid 1) adds categories instantly and their yes vote officializes a
+ * proposal immediately.
  *
  * Identity comes from the site's signed-in session (jen_session cookie),
  * validated server-side by asking the local Flask API (`/api/me`). No
@@ -45,7 +46,8 @@ const MAX_POST_BYTES = 8 * 1024 * 1024;   // 8 MiB image attachment (same as upl
 const MAX_LISTED_POSTS = 100;
 const SITE_API_BASES = ['http://127.0.0.1:8080', 'https://jen-on.top'];
 const CATEGORY_FILE = POST_ROOT . '/categories.json';
-const DEFAULT_OFFICIAL_CATEGORIES = ['General', 'vote-creation'];
+const DEFAULT_OFFICIAL_CATEGORIES = ['General'];
+const VOTE_BOARD_CATEGORY = 'vote-creation';
 const MAX_CATEGORY_NAME = 40;
 const MAX_PENDING_CATEGORIES = 50;
 const OWNER_UID = '1';
@@ -329,6 +331,9 @@ function load_categories(): array
             continue;
         }
         $k = category_key($c);
+        if ($k === category_key(VOTE_BOARD_CATEGORY)) {
+            continue; // reserved for the category-proposal board
+        }
         if (isset($seen[$k])) {
             continue;
         }
@@ -440,6 +445,7 @@ function categories_payload(array $cats, array $user): array
     return [
         'official'    => $cats['official'],
         'pending'     => $pending,
+        'board'       => VOTE_BOARD_CATEGORY,
         'signedIn'    => (bool)$user['signedIn'],
         'uid'         => $user['signedIn'] ? (string)$user['uid'] : null,
         'can_instant' => $user['signedIn'] && (string)$user['uid'] === OWNER_UID,
@@ -713,6 +719,9 @@ function handle_category_create(array $user): void
         fail("Category names must be 1–40 characters: letters, numbers, spaces, or . _ - ' & ! ? +");
     }
     $key = category_key($name);
+    if ($key === category_key(VOTE_BOARD_CATEGORY)) {
+        fail('That name is reserved for the category voting board.');
+    }
     $uid = (string)$user['uid'];
     $lock = category_lock();
     $cats = load_categories();

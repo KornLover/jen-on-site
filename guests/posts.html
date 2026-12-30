@@ -39,16 +39,28 @@
           <h2 id="catHeading" class="cat-box__title">Categories</h2>
           <div id="catFilter" class="cat-filter" role="group" aria-label="Filter posts by category"></div>
         </div>
-        <div class="cat-manage">
-          <form id="catForm" class="cat-form hidden">
-            <label class="visually-hidden" for="catName">New post category</label>
-            <input id="catName" name="name" type="text" maxlength="40" autocomplete="off"
-                   placeholder="Propose a category…" />
-            <button id="catBtn" class="btn btn--small" type="submit">Propose</button>
-          </form>
-          <p id="catResult" class="posts-result" role="status" aria-live="polite"></p>
-          <div id="catPending" class="cat-pending hidden"></div>
+      </section>
+
+      <section class="vote-board hidden" id="voteBoard" aria-labelledby="voteBoardHeading">
+        <div class="vote-board__head">
+          <div>
+            <h2 id="voteBoardHeading" class="vote-board__title">vote-creation</h2>
+            <p class="vote-board__sub">Propose a post category. Other users like or dislike it — more likes than dislikes officializes it into a real category.</p>
+          </div>
+          <span id="voteBoardCount" class="vote-board__count">0 pending</span>
         </div>
+        <p id="voteLoginNote" class="vote-board__note hidden">
+          <a class="btn btn--small" href="/users/login.html">Log in</a> to propose a category or vote.
+        </p>
+        <form id="catForm" class="cat-form hidden">
+          <label class="visually-hidden" for="catName">New post category</label>
+          <input id="catName" name="name" type="text" maxlength="40" autocomplete="off"
+                 placeholder="Propose a category…" />
+          <button id="catBtn" class="btn btn--primary" type="submit">Propose</button>
+        </form>
+        <p id="catOwnerNote" class="vote-board__owner hidden">Owner account: new categories are officialized instantly.</p>
+        <p id="catResult" class="posts-result" role="status" aria-live="polite"></p>
+        <div id="votePending" class="vote-pending"></div>
       </section>
 
       <p id="loginNote" class="hidden">
@@ -80,7 +92,7 @@
         </form>
       </section>
 
-      <section aria-labelledby="feedHeading">
+      <section id="feedSection" aria-labelledby="feedHeading">
         <h2 id="feedHeading" class="visually-hidden">Feed</h2>
         <div id="feed" class="feed">
           <p class="posts-empty">Loading posts…</p>

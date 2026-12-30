@@ -21,7 +21,14 @@
   const catName = $("#catName");
   const catBtn = $("#catBtn");
   const catResult = $("#catResult");
-  const catPending = $("#catPending");
+  const voteBoard = $("#voteBoard");
+  const votePending = $("#votePending");
+  const voteBoardCount = $("#voteBoardCount");
+  const voteLoginNote = $("#voteLoginNote");
+  const catOwnerNote = $("#catOwnerNote");
+  const feedSection = $("#feedSection");
+
+  const VOTE_BOARD = "vote-creation";
 
   let who = { signedIn: false, user: null, uid: null };
   let posts = [];
@@ -72,12 +79,23 @@
   /* ───────── categories ───────── */
 
   function updateCatForm() {
-    if (!catForm) return;
-    catForm.classList.toggle("hidden", !who.signedIn);
+    if (catForm) catForm.classList.toggle("hidden", !who.signedIn);
+    if (voteLoginNote) voteLoginNote.classList.toggle("hidden", who.signedIn);
+    const isOwner = who.signedIn && String(who.uid) === "1";
+    if (catOwnerNote) catOwnerNote.classList.toggle("hidden", !isOwner);
     if (!who.signedIn) return;
-    const instant = String(who.uid) === "1";
-    catBtn.textContent = instant ? "Add category" : "Propose";
-    catName.placeholder = instant ? "New category name (instant)…" : "Propose a category…";
+    if (catBtn) catBtn.textContent = isOwner ? "Add category" : "Propose";
+    if (catName) catName.placeholder = isOwner ? "New category name (instant)…" : "Propose a category…";
+  }
+
+  function updateViewVisibility() {
+    const onBoard = activeCategory === VOTE_BOARD;
+    if (voteBoard) voteBoard.classList.toggle("hidden", !onBoard);
+    if (feedSection) feedSection.classList.toggle("hidden", onBoard);
+    if (composer) composer.classList.toggle("hidden", !who.signedIn || onBoard);
+    if (loginNote) loginNote.classList.toggle("hidden", who.signedIn || onBoard);
+    if (newPostBtn) newPostBtn.classList.toggle("hidden", onBoard);
+    updateCatForm();
   }
 
   function setCategoryFilter(name) {
@@ -87,10 +105,11 @@
   }
 
   function renderCategoryControls() {
+    const official = (categories.official || []).filter((name) => name !== VOTE_BOARD);
     if (catSelect) {
       const prev = catSelect.value;
       catSelect.textContent = "";
-      const options = categories.official.length ? categories.official : ["General"];
+      const options = official.length ? official : ["General"];
       for (const name of options) {
         const opt = document.createElement("option");
         opt.value = name;
@@ -110,7 +129,25 @@
       allBtn.setAttribute("aria-pressed", String(!activeCategory));
       allBtn.addEventListener("click", () => setCategoryFilter(""));
       catFilter.appendChild(allBtn);
-      for (const name of categories.official) {
+
+      const pendingCount = Array.isArray(categories.pending) ? categories.pending.length : 0;
+      const boardBtn = document.createElement("button");
+      boardBtn.type = "button";
+      boardBtn.className = "cat-chip cat-chip--board" + (activeCategory === VOTE_BOARD ? " cat-chip--on" : "");
+      boardBtn.setAttribute("aria-pressed", String(activeCategory === VOTE_BOARD));
+      const boardLabel = document.createElement("span");
+      boardLabel.textContent = VOTE_BOARD;
+      boardBtn.appendChild(boardLabel);
+      if (pendingCount > 0) {
+        const badge = document.createElement("span");
+        badge.className = "cat-chip__badge";
+        badge.textContent = String(pendingCount);
+        boardBtn.appendChild(badge);
+      }
+      boardBtn.addEventListener("click", () => setCategoryFilter(activeCategory === VOTE_BOARD ? "" : VOTE_BOARD));
+      catFilter.appendChild(boardBtn);
+
+      for (const name of official) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "cat-chip" + (activeCategory === name ? " cat-chip--on" : "");
@@ -122,63 +159,105 @@
     }
 
     renderPending();
-    updateCatForm();
+    updateViewVisibility();
   }
 
   function renderPending() {
-    if (!catPending) return;
+    if (!votePending) return;
     const pending = Array.isArray(categories.pending) ? categories.pending : [];
-    catPending.textContent = "";
+    if (voteBoardCount) voteBoardCount.textContent = `${pending.length} pending`;
+    votePending.textContent = "";
     if (!pending.length) {
-      catPending.classList.add("hidden");
+      const empty = document.createElement("div");
+      empty.className = "vote-empty";
+      empty.textContent = "No pending category proposals yet — be the first to propose one.";
+      votePending.appendChild(empty);
       return;
     }
-    catPending.classList.remove("hidden");
+
     for (const p of pending) {
-      const row = document.createElement("div");
-      row.className = "cat-vote";
+      const card = document.createElement("article");
+      card.className = "proposal-card";
 
-      const info = document.createElement("div");
-      info.className = "cat-vote__info";
-      const name = document.createElement("strong");
-      name.textContent = p.name;
-      const meta = document.createElement("span");
-      meta.className = "cat-vote__meta";
-      meta.textContent = `proposed by @${p.by} #${p.by_uid} · ${p.yes} yes / ${p.no} no`;
-      info.append(name, meta);
-      row.appendChild(info);
+      const score = Number(p.yes || 0) - Number(p.no || 0);
+      const ownProposal = who.signedIn && String(p.by_uid) === String(who.uid);
+      const canVote = who.signedIn && !ownProposal;
 
-      const actions = document.createElement("div");
-      actions.className = "cat-vote__actions";
-      if (!who.signedIn) {
-        const note = document.createElement("span");
-        note.className = "cat-vote__note";
-        note.textContent = "Sign in to vote";
-        actions.appendChild(note);
-      } else if (String(p.by_uid) === String(who.uid)) {
-        const note = document.createElement("span");
-        note.className = "cat-vote__note";
-        note.textContent = "Your proposal — waiting for other users' votes";
-        actions.appendChild(note);
-      } else {
-        for (const choice of ["yes", "no"]) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn btn--small" + (p.my_vote === choice ? " btn--primary" : "");
-          btn.textContent = `${choice === "yes" ? "Officialize" : "No"} (${choice === "yes" ? p.yes : p.no})`;
-          btn.addEventListener("click", () => voteCategory(p, choice, btn));
-          actions.appendChild(btn);
-        }
+      const votes = document.createElement("div");
+      votes.className = "proposal-card__votes";
+
+      const makeVoteBtn = (choice, icon, count) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "proposal-vote proposal-vote--" + (choice === "yes" ? "like" : "dislike")
+          + (p.my_vote === choice ? " proposal-vote--on" : "");
+        btn.disabled = !canVote;
+        btn.setAttribute("aria-pressed", String(p.my_vote === choice));
+        btn.setAttribute("aria-label",
+          `${choice === "yes" ? "Like" : "Dislike"} ${p.name} (${count})`);
+        btn.title = !who.signedIn ? "Sign in to vote"
+          : ownProposal ? "You cannot vote on your own proposal"
+          : (choice === "yes" ? "Like — officialize this category" : "Dislike");
+        const ic = document.createElement("span");
+        ic.className = "proposal-vote__icon";
+        ic.textContent = icon;
+        const num = document.createElement("span");
+        num.className = "proposal-vote__count";
+        num.textContent = String(count);
+        btn.append(ic, num);
+        if (canVote) btn.addEventListener("click", () => voteCategory(p, choice, btn));
+        return btn;
+      };
+      votes.append(makeVoteBtn("yes", "▲", Number(p.yes || 0)), makeVoteBtn("no", "▼", Number(p.no || 0)));
+
+      const body = document.createElement("div");
+      body.className = "proposal-card__body";
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "proposal-card__title-row";
+      const title = document.createElement("h3");
+      title.className = "proposal-card__title";
+      title.textContent = p.name;
+      const status = document.createElement("span");
+      status.className = "proposal-card__status";
+      status.textContent = p.my_vote === "yes" ? "You liked this"
+        : p.my_vote === "no" ? "You disliked this" : "Pending";
+      titleRow.append(title, status);
+
+      const meta = document.createElement("p");
+      meta.className = "proposal-card__meta";
+      meta.textContent = `proposed by @${p.by} #${p.by_uid} · ${fmtDate(p.created)} · score ${score >= 0 ? "+" : ""}${score}`;
+
+      const total = Number(p.yes || 0) + Number(p.no || 0);
+      const meter = document.createElement("div");
+      meter.className = "proposal-meter";
+      meter.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("div");
+      fill.className = "proposal-meter__fill";
+      fill.style.width = (total > 0 ? Math.round((Number(p.yes || 0) / total) * 100) : 0) + "%";
+      meter.appendChild(fill);
+
+      body.append(titleRow, meta, meter);
+      if (!who.signedIn || ownProposal) {
+        const note = document.createElement("p");
+        note.className = "proposal-card__note";
+        note.textContent = !who.signedIn
+          ? "Sign in to like or dislike this proposal."
+          : "Your proposal — waiting for other users' likes.";
+        body.appendChild(note);
       }
-      row.appendChild(actions);
-      catPending.appendChild(row);
+
+      card.append(votes, body);
+      votePending.appendChild(card);
     }
   }
 
   function applyCategories(j) {
     categories.official = Array.isArray(j.official) ? j.official : [];
     categories.pending = Array.isArray(j.pending) ? j.pending : [];
-    if (activeCategory && !categories.official.includes(activeCategory)) activeCategory = "";
+    if (activeCategory && activeCategory !== VOTE_BOARD && !categories.official.includes(activeCategory)) {
+      activeCategory = "";
+    }
     renderCategoryControls();
     renderPosts();
   }
@@ -207,9 +286,9 @@
       if (!r.ok || !j || !j.ok) throw new Error(apiErrorMessage(j, text, r.status));
       applyCategories(j);
       if (j.officialized) {
-        setCatResult(`“${j.category}” is now an official category!`, false);
+        setCatResult(`“${j.category}” got enough likes — it's now an official category!`, false);
       } else {
-        setCatResult(`Vote recorded for “${proposal.name}”.`, false);
+        setCatResult(`${vote === "yes" ? "Liked" : "Disliked"} “${proposal.name}”.`, false);
       }
     } catch (err) {
       setCatResult(err && err.message ? err.message : "Could not vote.", true);
@@ -246,7 +325,7 @@
           if (catSelect) catSelect.value = j.category;
         } else {
           const proposed = j.proposal && j.proposal.name ? j.proposal.name : name;
-          setCatResult(`“${proposed}” proposed — other users can now vote to officialize it.`, false);
+          setCatResult(`“${proposed}” proposed — other users can now like or dislike it.`, false);
         }
       } catch (err) {
         setCatResult(err && err.message ? err.message : "Could not save category.", true);
@@ -294,9 +373,7 @@
     } else {
       whoEl.textContent = "Not signed in — log in to post";
     }
-    composer.classList.toggle("hidden", !who.signedIn);
-    loginNote.classList.toggle("hidden", who.signedIn);
-    updateCatForm();
+    updateViewVisibility();
   }
 
   async function refreshWho() {
