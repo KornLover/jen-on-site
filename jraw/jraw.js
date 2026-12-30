@@ -885,7 +885,12 @@
   }
 
   /* ── embed protocol (ScribeVG handoff) ── */
-  if (EMBED) $("#btnSendEmbed").classList.remove("hidden");
+  if (EMBED) {
+    $("#btnSendEmbed").classList.remove("hidden");
+    // inside ScribeVG's iframe the site links would navigate the frame away
+    $("#btnSite")?.classList.add("hidden");
+    $("#btnWrite")?.classList.add("hidden");
+  }
   $("#btnSendEmbed").addEventListener("click", () => {
     if (window.parent === window) return toast("Not embedded");
     const animated = doc.frames.length > 1;
