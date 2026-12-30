@@ -1,0 +1,190 @@
+:root {
+  /*CMYK Values*/
+  /*C 400 max*/
+  --color-cyan-400: #00FFFF;
+  /*M 500 max*/
+  --color-magenta-50: #FFF7F7;
+  --color-magenta-400: #FFADDB;
+  --color-magenta-500: #FF00FF;
+  /*Y 400 max*/
+  --color-yellow-50: #FFFFF7;
+  --color-yellow-100: #FFFFD4;
+  --color-yellow-400: #FFFF00;
+  /*K 950 max*/
+  --color-black-50: #F7F7F7;
+  --color-black-950: #000000;
+  /*12-hue RGB — tint ramps: 50 = pastel, 950 = pure*/
+  /*Red*/
+  --color-red-50: #F9E4E4;
+  --color-red-100: #F7DADA;
+  --color-red-200: #F4C4C4;
+  --color-red-300: #F2ADAD;
+  --color-red-400: #F19696;
+  --color-red-500: #F17D7D;
+  --color-red-600: #F36363;
+  --color-red-700: #F54848;
+  --color-red-800: #F82C2C;
+  --color-red-900: #FC0F0F;
+  --color-red-950: #FF0000;
+  /*Orange*/
+  --color-orange-50: #F9EFE4;
+  --color-orange-100: #F7E8DA;
+  --color-orange-200: #F4DCC4;
+  --color-orange-300: #F2D0AD;
+  --color-orange-400: #F1C396;
+  --color-orange-500: #F1B77D;
+  --color-orange-600: #F3AA63;
+  --color-orange-700: #F59E48;
+  --color-orange-800: #F8922C;
+  --color-orange-900: #FC850F;
+  --color-orange-950: #FF7F00;
+  /*Yellow*/
+  --color-yellow-50: #F9F9E9;
+  --color-yellow-100: #F7F7DF;
+  --color-yellow-200: #F3F3C9;
+  --color-yellow-300: #F1F1B2;
+  --color-yellow-400: #F0F09A;
+  --color-yellow-500: #F0F081;
+  --color-yellow-600: #F1F166;
+  --color-yellow-700: #F4F44A;
+  --color-yellow-800: #F7F72E;
+  --color-yellow-900: #FCFC0F;
+  --color-yellow-950: #FFFF00;
+  /*Lime*/
+  --color-lime-50: #EFF9E4;
+  --color-lime-100: #E8F7DA;
+  --color-lime-200: #DCF4C4;
+  --color-lime-300: #D0F2AD;
+  --color-lime-400: #C3F196;
+  --color-lime-500: #B7F17D;
+  --color-lime-600: #AAF363;
+  --color-lime-700: #9EF548;
+  --color-lime-800: #92F82C;
+  --color-lime-900: #85FC0F;
+  --color-lime-950: #7FFF00;
+  /*Green*/
+  --color-green-50: #E4F9E4;
+  --color-green-100: #DAF7DA;
+  --color-green-200: #C4F4C4;
+  --color-green-300: #ADF2AD;
+  --color-green-400: #96F196;
+  --color-green-500: #7DF17D;
+  --color-green-600: #63F363;
+  --color-green-700: #48F548;
+  --color-green-800: #2CF82C;
+  --color-green-900: #0FFC0F;
+  --color-green-950: #00FF00;
+  /*Mint*/
+  --color-mint-50: #E4F9EF;
+  --color-mint-100: #DAF7E8;
+  --color-mint-200: #C4F4DC;
+  --color-mint-300: #ADF2D0;
+  --color-mint-400: #96F1C3;
+  --color-mint-500: #7DF1B7;
+  --color-mint-600: #63F3AA;
+  --color-mint-700: #48F59E;
+  --color-mint-800: #2CF892;
+  --color-mint-900: #0FFC85;
+  --color-mint-950: #00FF7F;
+  /*Aqua*/
+  --color-aqua-50: #E9F9F9;
+  --color-aqua-100: #DFF7F7;
+  --color-aqua-200: #C9F3F3;
+  --color-aqua-300: #B2F1F1;
+  --color-aqua-400: #9AF0F0;
+  --color-aqua-500: #81F0F0;
+  --color-aqua-600: #66F1F1;
+  --color-aqua-700: #4AF4F4;
+  --color-aqua-800: #2EF7F7;
+  --color-aqua-900: #0FFCFC;
+  --color-aqua-950: #00FFFF;
+  /*Azure*/
+  --color-azure-50: #E4EFF9;
+  --color-azure-100: #DAE8F7;
+  --color-azure-200: #C4DCF4;
+  --color-azure-300: #ADD0F2;
+  --color-azure-400: #96C3F1;
+  --color-azure-500: #7DB7F1;
+  --color-azure-600: #63AAF3;
+  --color-azure-700: #489EF5;
+  --color-azure-800: #2C92F8;
+  --color-azure-900: #0F85FC;
+  --color-azure-950: #007FFF;
+  /*Blue*/
+  --color-blue-50: #EFEFF8;
+  --color-blue-100: #E5E5F5;
+  --color-blue-200: #D1D1EF;
+  --color-blue-300: #BBBBEC;
+  --color-blue-400: #A3A3EA;
+  --color-blue-500: #8989EA;
+  --color-blue-600: #6E6EEB;
+  --color-blue-700: #5151EF;
+  --color-blue-800: #3232F4;
+  --color-blue-900: #1111FB;
+  --color-blue-950: #0000FF;
+  /*Indigo*/
+  --color-indigo-50: #E4D4F0;
+  --color-indigo-100: #DCC5EC;
+  --color-indigo-200: #CCA7E7;
+  --color-indigo-300: #BC87E3;
+  --color-indigo-400: #AD65E2;
+  --color-indigo-500: #9E40E2;
+  --color-indigo-600: #8F1AE5;
+  --color-indigo-700: #7C10CB;
+  --color-indigo-800: #6908B0;
+  --color-indigo-900: #550292;
+  --color-indigo-950: #4B0082;
+  /*Violet*/
+  --color-violet-50: #F2E3F8;
+  --color-violet-100: #ECD7F5;
+  --color-violet-200: #E2BEF1;
+  --color-violet-300: #D8A3EE;
+  --color-violet-400: #CF87ED;
+  --color-violet-500: #C66AED;
+  --color-violet-600: #BE4BEF;
+  --color-violet-700: #B62BF2;
+  --color-violet-800: #AF09F6;
+  --color-violet-900: #9D03DF;
+  --color-violet-950: #9400D3;
+  /*Pink*/
+  --color-pink-50: #F8E5EF;
+  --color-pink-100: #F6DBE8;
+  --color-pink-200: #F3C6DC;
+  --color-pink-300: #F0AFD0;
+  --color-pink-400: #EF97C3;
+  --color-pink-500: #F07EB7;
+  --color-pink-600: #F164AA;
+  --color-pink-700: #F4499E;
+  --color-pink-800: #F72D92;
+  --color-pink-900: #FC0F85;
+  --color-pink-950: #FF007F;
+  /*Common Semantic Tokens — pages use THESE, never raw ramp values.
+    Ramp-referenced where the nearest step is visually close (dist ≤ ~27);
+    literal where the ramp's 100% saturation can't reach (muted colors).*/
+  --color-bg: var(--color-red-300);            /* was #FFADB2 */
+  --color-text: var(--color-orange-500);       /* was #FFFAAD */
+  --color-accent: var(--color-orange-300);     /* was #FFD0AD */
+  --color-outline: var(--color-orange-700);    /* was #FFBD8A */
+  --color-shadow: #856A69;                     /* muted warm grey — no ramp step close */
+  --color-status-online: #43B581;              /* muted green — literal */
+  --color-status-away: var(--color-orange-800);
+  --color-status-offline: #747F8D;             /* muted grey — literal */
+  --color-nav-link-in: var(--color-orange-200);
+  --color-highlighted-box: var(--color-yellow-400);
+  --faux3d-depth: var(--color-orange-400);              /* the side color (your shadow brown) */
+  --faux3d-regular:
+    -1px  1px 0 var(--faux3d-depth),
+    -2px  2px 0 var(--faux3d-depth),
+    -3px  3px 0 var(--faux3d-depth),
+    -4px  4px 0 var(--faux3d-depth);
+  /*Rare Semantic Tokens*/
+  --font-display: "Jacquard12", serif;
+  --radius-pill: 9999px;
+  --shadow-chunky: -5px 5px 5px 0 var(--color-shadow);
+}
+  /*Classes, Etc.*/
+.faux3d {
+  color: var(--color-yellow-300);       /* solid front face */
+  -webkit-text-stroke: 1px var(--color-outline);
+  text-shadow: var(--faux3d-regular);   /* the extruded side */
+}
