@@ -1,0 +1,9 @@
+Options -Indexes
+<FilesMatch "\.(php|phtml|phar)$">
+  Require all denied
+</FilesMatch>
+AddType font/woff .woff
+<FilesMatch "\.woff$">
+  Header set Cache-Control "public, max-age=300"
+  Header set X-Content-Type-Options "nosniff"
+</FilesMatch>
