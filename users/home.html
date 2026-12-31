@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="main.css">
     <link rel="stylesheet" href="profile.css">
     <link rel="stylesheet" href="/palettes/jen-on-main.css">
+    <link rel="stylesheet" href="handwriting.css?v=1">
+    <script src="handwriting.js?v=1"></script>
       <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
   </head>
@@ -30,4 +32,17 @@
 		<a class="nav-bar__link" href="/jraw/">Draw</a>
 	</nav>
     <hr>
+    <br>
+    <section class="hw-panel" id="hwPanel" aria-labelledby="hwTitle">
+      <h2 class="hw-panel__title" id="hwTitle">Handwriting</h2>
+      <label class="hw-switch" for="hwToggle">
+        <input type="checkbox" id="hwToggle" role="switch" disabled>
+        <span class="hw-switch__track" aria-hidden="true"><span class="hw-switch__thumb"></span></span>
+        <span>Use my handwriting</span>
+      </label>
+      <span class="hw-status" id="hwStatus" role="status" aria-live="polite">Checking your saved font…</span>
+      <a class="hw-btn" id="hwEdit" href="/users/fontmaker.html">Open font maker</a>
+      <button class="hw-btn" id="hwRcCopy" type="button" hidden>Copy RocketChat CSS</button>
+      <p class="hw-panel__hint">Your personal handwritten WOFF font is applied to text and text inputs across the site in this browser. For RocketChat (a separate chat app in its own frame), copy the generated custom CSS and paste it into RocketChat → Administration → Layout → Custom CSS.</p>
+    </section>
     <br>

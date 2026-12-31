@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Font Maker — jen-on.top</title>
+    <link rel="stylesheet" href="/ads.css">
+    <script src="/ads-config.js"></script>
+    <script src="/ads.js" defer></script>
+    <link rel="stylesheet" href="main.css">
+    <link rel="stylesheet" href="/palettes/jen-on-main.css">
+    <link rel="stylesheet" href="handwriting.css?v=1">
+    <link rel="stylesheet" href="fontmaker.css?v=1">
+    <script src="handwriting.js?v=1"></script>
+      <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
+         crossorigin="anonymous"></script>
+  </head>
+  <body>
+    <div class="page-title">Jen-On Top!</div>
+    <h1>Font Maker</h1>
+    <nav class="nav-bar">
+      <a class="nav-bar__link" href="/users/posts.html">Posts</a>
+      <a class="nav-bar__link" href="/users/archive.html">Archive</a>
+      <a class="nav-bar__link" href="/users/home.html">Home &larr;</a>
+      <a class="nav-bar__link" href="/users/chat.html">Chat</a>
+      <a class="nav-bar__link" href="/scribevg/">Write</a>
+      <a class="nav-bar__link" href="/jraw/">Draw</a>
+    </nav>
+    <hr>
+    <div class="ad-slot" data-jen-ad="banner"></div>
+
+    <main class="fm-wrap">
+      <header class="fm-header">
+        <div>
+          <h2 class="fm-heading">Make your own handwriting font</h2>
+          <p class="fm-lede">Pick a character, draw it with the pen, then move to the next. Your strokes become a real <strong>WOFF</strong> font stored on your account — blank characters fall back to the site font, and missing lowercase letters reuse your uppercase letters.</p>
+        </div>
+        <div class="fm-who" id="fmWho">Checking sign-in…</div>
+      </header>
+
+      <div class="fm-grid">
+        <section class="fm-card fm-editor" aria-labelledby="fmEditorTitle">
+          <div class="fm-card-head">
+            <h3 id="fmEditorTitle" class="fm-card-title">Draw a glyph</h3>
+            <span class="fm-saved-note" id="fmSavedNote"></span>
+          </div>
+
+          <div class="fm-tabs" id="fmTabs" role="tablist" aria-label="Character sets">
+            <button class="fm-tab is-active" type="button" data-set="upper" role="tab" aria-selected="true">A–Z</button>
+            <button class="fm-tab" type="button" data-set="lower" role="tab" aria-selected="false">a–z</button>
+            <button class="fm-tab" type="button" data-set="digits" role="tab" aria-selected="false">0–9</button>
+            <button class="fm-tab" type="button" data-set="symbols" role="tab" aria-selected="false">Symbols</button>
+          </div>
+
+          <div class="fm-chars" id="fmChars" role="group" aria-label="Characters"></div>
+
+          <div class="fm-current-row">
+            <span>Drawing: <strong id="fmCurrentChar" class="fm-current-char">A</strong></span>
+            <span class="fm-tip">Draw in the box below · guides: cap height, x-height, baseline</span>
+          </div>
+
+          <div class="fm-canvas-wrap">
+            <canvas id="fmCanvas" width="512" height="512" aria-label="Glyph drawing canvas" tabindex="0"></canvas>
+          </div>
+
+          <div class="fm-tools">
+            <label class="fm-pen-label" for="fmPen">Pen size <output id="fmPenOut">20</output></label>
+            <input id="fmPen" type="range" min="6" max="40" value="20" step="1">
+            <div class="fm-tool-buttons">
+              <button class="fm-btn" id="fmUndo" type="button">Undo stroke</button>
+              <button class="fm-btn" id="fmClear" type="button">Clear glyph</button>
+              <button class="fm-btn fm-btn--danger" id="fmClearAll" type="button">Reset entire font</button>
+            </div>
+          </div>
+          <p class="fm-help">Tip: draw lowercase on the same baseline as uppercase; the x-height guide is just a helpful line. You can also use <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo the last stroke.</p>
+        </section>
+
+        <section class="fm-card fm-side" aria-labelledby="fmPreviewTitle">
+          <h3 id="fmPreviewTitle" class="fm-card-title">Preview &amp; save</h3>
+          <label class="fm-label" for="fmPreviewText">Preview text</label>
+          <textarea id="fmPreviewText" rows="3">The quick brown fox jumps over the lazy dog. 0123456789</textarea>
+          <div id="fmPreview" class="fm-preview" aria-live="polite">The quick brown fox jumps over the lazy dog. 0123456789</div>
+
+          <div class="fm-status" id="fmStatus" role="status" aria-live="polite">Checking sign-in…</div>
+
+          <div class="fm-actions">
+            <button class="fm-btn" id="fmBuild" type="button">Rebuild preview</button>
+            <button class="fm-btn fm-btn--primary" id="fmSave" type="button" disabled>Save font (WOFF)</button>
+            <button class="fm-btn" id="fmDownload" type="button" disabled>Download .woff</button>
+          </div>
+
+          <div class="fm-rc" id="fmRcWrap">
+            <button class="fm-btn fm-btn--small" id="fmRcBtn" type="button" disabled>Copy RocketChat CSS</button>
+            <p class="fm-small">RocketChat runs on its own domain and can't inherit this site's font automatically. Copy this generated CSS (it embeds your WOFF as a data URL) and paste it in RocketChat → Administration → Layout → Custom CSS. The homepage switch also has this button once a font is saved.</p>
+          </div>
+
+          <p class="fm-small fm-storage-note">Saved to <code>/uploads/fonts/&lt;username&gt;:&lt;uid&gt;/handwriting.woff</code> on your account. Use the <a href="/users/home.html">“Use my handwriting” switch on the home page</a> to turn it on across the site and text inputs in this browser.</p>
+        </section>
+      </div>
+    </main>
+
+    <script src="woff-builder.js?v=1"></script>
+    <script src="fontmaker.js?v=1"></script>
+  </body>
+</html>

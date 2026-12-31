@@ -28,12 +28,12 @@ RewriteCond %{REQUEST_URI} !^/login.html
 RewriteCond %{REQUEST_URI} !^/users/login.html
 RewriteCond %{REQUEST_URI} !^/api/
 # public endpoints: guest feed reads posts.php, ad crawlers read ads.txt/robots
-RewriteCond %{REQUEST_URI} !^/posts\.php$
+RewriteCond %{REQUEST_URI} !^/(posts|fonts)\.php$
 RewriteCond %{REQUEST_URI} !^/(ads\.txt|robots\.txt|privacy\.html)$
 # APT repo must stay public: apt has no jen_session cookie, and redirecting
 # InRelease/Packages/.deb to the guest page breaks `apt update/install`.
 RewriteCond %{REQUEST_URI} !^/apt(/|$)
-RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff2)$
+RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
 
 # Landing: root -> guest posts area
