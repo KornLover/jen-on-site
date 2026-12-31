@@ -179,6 +179,14 @@
     white: "#ffffff",
   };
 
+  const GRASS = {
+    dark:  ["#1d3823", "#25472a", "#2e552f", "#386334", "#426f3a"],
+    light: ["#708f3d", "#86a648", "#9cb853", "#b2c862", "#c8d577"],
+    pale:  "#dde5a6",
+    white: "#fffdf4",
+    beige: ["#e9d8b3", "#ddc79d", "#f1e4c7", "#d6be93"],
+  };
+
   function rand(min, max) { return min + Math.random() * (max - min); }
   function pick(list) { return list[(Math.random() * list.length) | 0]; }
   function mixHex(a, b, t) {
@@ -245,69 +253,118 @@
     }
   }
 
-  function grassSwoopStops(base) {
-    return [
-      [0, base],
-      [0.29, pick(GREENS.mid)],
-      [0.55, pick(GREENS.light)],
-      [0.74, GREENS.pale],
-      [0.88, GREENS.white],
-      [1, GREENS.white],
-    ];
+  function pencilSwoop(ctx, x0, y0, cx, cy, x1, y1, color, width, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx, cy, x1, y1);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function paintGrass(ctx, x, y, r, alpha) {
     const H = r * 4.0;
     const baseY = y + r * 0.08;
 
-    // Multi-green feathery base: broad overlapping leaf blades.
-    const baseBlades = 9 + ((Math.random() * 4) | 0);
-    for (let i = 0; i < baseBlades; i++) {
-      const x0 = x + rand(-r * 0.28, r * 0.28);
-      const len = H * rand(0.42, 0.88);
-      const lean = rand(-0.85, 0.85);
-      const tipX = x0 + lean * r * 0.55;
-      const tipY = baseY - len;
-      const ctrlX = x0 + lean * r * 0.25 + rand(-r * 0.16, r * 0.16);
-      const ctrlY = baseY - len * rand(0.42, 0.58);
-      const w = Math.max(1.1, r * rand(0.12, 0.21));
-      const stops = [
-        [0, pick(GREENS.deep)],
-        [0.4, pick(GREENS.mid)],
-        [0.75, pick(GREENS.light)],
-        [1, Math.random() < 0.35 ? GREENS.pale : pick(GREENS.light)],
-      ];
-      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w, stops,
-                  alpha * rand(0.48, 0.72));
-    }
-
-    // Thin, varied curved vertical swoops fading green -> white at the ends.
-    const swoops = 15 + ((Math.random() * 5) | 0);
-    for (let i = 0; i < swoops; i++) {
-      const x0 = x + rand(-r * 0.3, r * 0.3);
-      const len = H * rand(0.68, 1.12) * (i < 4 ? 1.05 : 1);
-      const lean = rand(-1.15, 1.15);
-      const tipX = x0 + lean * r * 0.54;
-      const tipY = baseY - len;
-      const ctrlX = x0 + lean * r * 0.18 + rand(-r * 0.3, r * 0.3);
-      const ctrlY = baseY - len * rand(0.4, 0.66);
-      const w = Math.max(0.55, r * rand(0.026, 0.052));
-      const base = pick(GREENS.deep.concat(GREENS.mid));
-      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w,
-                  grassSwoopStops(base), alpha * rand(0.68, 0.92));
-    }
-
-    // A few bright, hair-thin wisps catch the light at the very ends.
-    const wisps = 4 + ((Math.random() * 3) | 0);
-    for (let i = 0; i < wisps; i++) {
+    // 0) Soft dark feather fan underneath for a lush painted body.
+    for (let i = 0; i < 6; i++) {
       const x0 = x + rand(-r * 0.22, r * 0.22);
-      const len = H * rand(0.78, 1.16);
-      const tipX = x0 + rand(-0.95, 0.95) * r * 0.55;
-      curvedBlade(ctx, x0, baseY - len * 0.22,
-                  x0 + rand(-r * 0.22, r * 0.22), baseY - len * 0.62,
-                  tipX, baseY - len, Math.max(0.4, r * 0.015),
-                  [[0, GREENS.light[2]], [0.55, GREENS.pale], [1, GREENS.white]],
-                  alpha * rand(0.5, 0.8));
+      const len = H * rand(0.34, 0.72);
+      const lean = rand(-1.0, 1.0);
+      curvedBlade(ctx, x0, baseY,
+                  x0 + lean * r * 0.28, baseY - len * rand(0.45, 0.6),
+                  x0 + lean * r * 0.65, baseY - len,
+                  Math.max(1.8, r * rand(0.24, 0.34)),
+                  [[0, pick(GRASS.dark)], [0.62, pick(GRASS.dark)], [1, pick(GRASS.dark)]],
+                  alpha * rand(0.3, 0.46));
+    }
+
+    // 1) Dark green feather layer: broad soft under-blades give depth.
+    const darkBlades = 12 + ((Math.random() * 5) | 0);
+    for (let i = 0; i < darkBlades; i++) {
+      const x0 = x + rand(-r * 0.32, r * 0.32);
+      const len = H * rand(0.42, 0.94);
+      const lean = rand(-1.08, 1.08);
+      const tipX = x0 + lean * r * 0.62;
+      const tipY = baseY - len;
+      const ctrlX = x0 + lean * r * 0.22 + rand(-r * 0.27, r * 0.27);
+      const ctrlY = baseY - len * rand(0.42, 0.62);
+      const w = Math.max(1.5, r * rand(0.17, 0.29));
+      const base = pick(GRASS.dark);
+      const tip = pick(GRASS.dark);
+      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w, [
+        [0, base],
+        [0.42, pick(GRASS.dark)],
+        [0.78, tip],
+        [1, tip],
+      ], alpha * rand(0.54, 0.82));
+    }
+
+    // 2) Light green feather layer: overlapping olive/lime blades on top.
+    const lightBlades = 14 + ((Math.random() * 6) | 0);
+    for (let i = 0; i < lightBlades; i++) {
+      const x0 = x + rand(-r * 0.31, r * 0.31);
+      const len = H * rand(0.36, 1.0);
+      const lean = rand(-1.15, 1.15);
+      const tipX = x0 + lean * r * 0.6;
+      const tipY = baseY - len;
+      const ctrlX = x0 + lean * r * 0.2 + rand(-r * 0.3, r * 0.3);
+      const ctrlY = baseY - len * rand(0.4, 0.63);
+      const w = Math.max(1.2, r * rand(0.12, 0.23));
+      const baseGreen = pick(GRASS.dark);
+      const mid = pick(GRASS.light);
+      const tip = pick(GRASS.light);
+      curvedBlade(ctx, x0, baseY, ctrlX, ctrlY, tipX, tipY, w, [
+        [0, baseGreen],
+        [0.26, mid],
+        [0.7, pick(GRASS.light)],
+        [0.92, GRASS.pale],
+        [1, Math.random() < 0.35 ? GRASS.beige[2] : GRASS.pale],
+      ], alpha * rand(0.46, 0.73));
+    }
+
+    // A few finer green feather barbs break up the two soft layers.
+    const barbs = 6 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < barbs; i++) {
+      const x0 = x + rand(-r * 0.28, r * 0.28);
+      const len = H * rand(0.3, 0.86);
+      const lean = rand(-1.1, 1.1);
+      const dark = Math.random() < 0.45;
+      curvedBlade(ctx, x0, baseY - len * 0.12,
+                  x0 + lean * r * 0.18 + rand(-r * 0.22, r * 0.22),
+                  baseY - len * 0.55,
+                  x0 + lean * r * 0.55, baseY - len,
+                  Math.max(0.6, r * rand(0.03, 0.055)),
+                  [[0, dark ? pick(GRASS.dark) : pick(GRASS.light)],
+                   [0.65, dark ? pick(GRASS.dark) : pick(GRASS.light)],
+                   [1, dark ? pick(GRASS.dark) : GRASS.pale]],
+                  alpha * rand(0.45, 0.72));
+    }
+
+    // 3) Crisp 2px white and beige pencil swoops over the feather layers.
+    const swoops = 12 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < swoops; i++) {
+      const hero = i < 6;
+      const x0 = x + rand(-r * 0.33, r * 0.33);
+      const start = hero ? 0 : H * rand(0.05, 0.22);
+      const y0 = baseY - start;
+      let len = H * (hero ? rand(0.82, 1.08) : rand(0.48, 0.94));
+      if (y0 - len < baseY - H * 1.15) len = y0 - (baseY - H * 1.15);
+      if (len < H * 0.18) continue;
+      const lean = rand(-1.28, 1.28);
+      const tipX = x0 + lean * r * 0.62;
+      const tipY = y0 - len;
+      const ctrlX = x0 + lean * r * 0.22 + rand(-r * 0.34, r * 0.34);
+      const ctrlY = y0 - len * rand(0.4, 0.66);
+      const useWhite = Math.random() < 0.54;
+      const tone = useWhite ? GRASS.white : pick(GRASS.beige);
+      pencilSwoop(ctx, x0, y0, ctrlX, ctrlY, tipX, tipY,
+                  tone, 2, alpha * rand(0.78, 1.0));
     }
     ctx.globalAlpha = 1;
   }
