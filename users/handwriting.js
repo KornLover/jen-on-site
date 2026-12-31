@@ -144,6 +144,7 @@
     if (!fontUrl) return;
     var setStatus = function (msg) { if (statusEl) statusEl.textContent = msg; };
     setStatus("Preparing RocketChat CSS…");
+    var copiedMsg = "RocketChat CSS copied! Paste it into RocketChat → Administration → Layout → Custom CSS.";
     fetch(fontUrl, { cache: "no-store" })
       .then(function (r) {
         if (!r.ok) throw new Error("Could not fetch the saved font.");
@@ -151,16 +152,20 @@
       })
       .then(function (buf) {
         var css = rocketCssFor(bytesToBase64(new Uint8Array(buf)));
+        var fallback = function () {
+          showCssFallback(css);
+          setStatus("RocketChat CSS ready — select and copy it from the dialog.");
+        };
         if (navigator.clipboard && window.isSecureContext) {
-          return navigator.clipboard.writeText(css).then(function () {
-            setStatus("RocketChat CSS copied! Paste it into RocketChat → Administration → Layout → Custom CSS.");
-          });
+          navigator.clipboard.writeText(css).then(function () {
+            setStatus(copiedMsg);
+          }).catch(fallback);
+        } else {
+          fallback();
         }
-        showCssFallback(css);
-        setStatus("RocketChat CSS ready to copy.");
       })
       .catch(function (err) {
-        setStatus(err && err.message ? err.message : "Could not copy RocketChat CSS.");
+        setStatus("Could not prepare RocketChat CSS: " + (err && err.message ? err.message : "unknown error"));
       });
   }
 
