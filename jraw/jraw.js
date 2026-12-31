@@ -3063,9 +3063,32 @@
     toast(animated ? "Animated drawing sent" : "Drawing sent");
   });
 
+  /* ── presentation-mode demo art hook (admin-only; loaded by /users/presentation.js) ── */
+  function loadPresentationArt(dataUrl, name) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const l = layer();
+          l.ctx.clearRect(0, 0, doc.w, doc.h);
+          const s = Math.min(doc.w / im.width, doc.h / im.height);
+          const w = im.width * s, h = im.height * s;
+          l.ctx.drawImage(im, (doc.w - w) / 2, (doc.h - h) / 2, w, h);
+          if (name) l.name = name;
+          renderLayers();
+          render();
+          updateDocInfo();
+          resolve(true);
+        } catch (err) { resolve(false); }
+      };
+      im.onerror = () => resolve(false);
+      im.src = dataUrl;
+    });
+  }
+
   /* ── keyboard ── */
   document.addEventListener("keydown", (e) => {
-    if (e.target.matches("input, select, textarea")) return;
+    if (e.target && typeof e.target.matches === "function" && e.target.matches("input, select, textarea")) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (mod && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) { e.preventDefault(); redo(); }
@@ -3084,7 +3107,7 @@
   }
 
   /* test hook (also used by automated checks) */
-  window.Jraw = { encodeGif, brush: { paintCustomBrush, paintBrushPreview, sanitizeBrush, EFFECT_TYPES }, scratch: { open: openScratchArt, reset: resetScratchArt } };
+  window.Jraw = { encodeGif, loadPresentationArt, brush: { paintCustomBrush, paintBrushPreview, sanitizeBrush, EFFECT_TYPES }, scratch: { open: openScratchArt, reset: resetScratchArt } };
 
   /* ── boot ── */
   init(512, 512);

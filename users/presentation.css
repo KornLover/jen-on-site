@@ -1,0 +1,233 @@
+/* Admin-only presentation mode dock + tiny page tweaks.
+   Loaded on Posts, Archive, Chat and Jraw; only does anything for uid 1. */
+
+html.jen-presentation #uploadPanel {
+  display: none !important;
+}
+
+html.jen-presentation .archive-wrap {
+  margin-top: 20px;
+}
+
+.jpm-dock {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483000;
+  width: min(330px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 13px 14px 11px;
+  background: #fff7d6;
+  color: #3a1f2b;
+  border: 3px solid #4b0082;
+  border-radius: 16px;
+  box-shadow: 5px 5px 0 #856a69, 0 12px 28px rgba(30, 10, 50, 0.28);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.jpm-dock--hidden {
+  display: none !important;
+}
+
+.jpm-dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jpm-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #4b0082;
+}
+
+.jpm-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  background: #ff5ca8;
+  color: #fff;
+  border: 2px solid #4b0082;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-shadow: none;
+}
+
+.jpm-switch {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.jpm-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.jpm-slider {
+  position: absolute;
+  inset: 0;
+  border: 2.5px solid #4b0082;
+  border-radius: 999px;
+  background: #e7d9f8;
+  transition: background 0.16s ease;
+  pointer-events: none;
+}
+
+.jpm-slider::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #4b0082;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.jpm-switch input:checked + .jpm-slider {
+  background: #ff8fc5;
+}
+
+.jpm-switch input:checked + .jpm-slider::after {
+  transform: translateX(20px);
+  background: #fff06a;
+}
+
+.jpm-switch input:focus-visible + .jpm-slider {
+  outline: 3px solid #2f8cff;
+  outline-offset: 2px;
+}
+
+.jpm-note {
+  margin: 9px 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4a3550;
+}
+
+.jpm-dock--on .jpm-note {
+  color: #1d5c3a;
+}
+
+.jpm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.jpm-btn {
+  flex: 1 1 auto;
+  padding: 6px 9px;
+  border: 2px solid #4b0082;
+  border-radius: 10px;
+  background: #fff;
+  color: #4b0082;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #856a69;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+}
+
+.jpm-btn:hover:not(:disabled) {
+  background: #ffe98a;
+}
+
+.jpm-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.jpm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.jpm-btn:focus-visible {
+  outline: 3px solid #2f8cff;
+  outline-offset: 2px;
+}
+
+.jpm-tiny {
+  margin: 9px 0 0;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #6b5668;
+}
+
+.jpm-tiny kbd {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid #b6a4bc;
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .jpm-dock {
+    right: 10px;
+    bottom: 10px;
+    width: calc(100vw - 20px);
+    padding: 11px 12px 9px;
+  }
+  .jpm-note {
+    margin: 7px 0 8px;
+    font-size: 11.5px;
+  }
+  .jpm-tiny {
+    font-size: 9.5px;
+  }
+}
+
+.jpm-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 2147483001;
+  max-width: min(460px, calc(100vw - 28px));
+  padding: 10px 16px;
+  transform: translate(-50%, 16px);
+  background: #3a1f2b;
+  color: #fff7d6;
+  border: 3px solid #ffe071;
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.jpm-toast--show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
