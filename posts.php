@@ -14,8 +14,11 @@
  *   GET  posts.php?action=categories
  *   POST posts.php                  multipart: text, category, image (optional)
  *   POST posts.php?action=delete    form field: id
+ *   POST posts.php?action=update    multipart: id, text, subcategory?, image?, remove_image?
  *   POST posts.php?action=category  form field: name (instant for uid 1; else proposal)
  *   POST posts.php?action=vote-category  form fields: id, vote=yes|no
+ *   POST posts.php?action=subcategory  form field: name (Drawing Board subcategories)
+ *   POST posts.php?action=vote-subcategory  form fields: id, vote=yes|no
  *
  * Post categories live in uploads/posts/categories.json:
  *   official: [name, ...]
@@ -25,6 +28,12 @@
  * once yes votes outnumber no votes (at least one yes). The site owner
  * (uid 1) adds categories instantly and their yes vote officializes a
  * proposal immediately.
+ *
+ * "Drawing Board" is a permanent major category. Its subcategories live
+ * in the same categories.json under subcategories["drawing board"] and
+ * follow the same proposal/vote/officialize rules. Posts can carry an
+ * optional subcategory when posted in Drawing Board, and authors can
+ * update their own posts (text, image replacement/removal, subcategory).
  *
  * Identity comes from the site's signed-in session (jen_session cookie),
  * validated server-side by asking the local Flask API (`/api/me`). No
@@ -46,10 +55,12 @@ const MAX_POST_BYTES = 8 * 1024 * 1024;   // 8 MiB image attachment (same as upl
 const MAX_LISTED_POSTS = 100;
 const SITE_API_BASES = ['http://127.0.0.1:8080', 'https://jen-on.top'];
 const CATEGORY_FILE = POST_ROOT . '/categories.json';
-const DEFAULT_OFFICIAL_CATEGORIES = ['General'];
+const DEFAULT_OFFICIAL_CATEGORIES = ['General', 'Drawing Board'];
 const VOTE_BOARD_CATEGORY = 'vote-creation';
+const DRAWING_BOARD_CATEGORY = 'Drawing Board';
 const MAX_CATEGORY_NAME = 40;
 const MAX_PENDING_CATEGORIES = 50;
+const MAX_PENDING_SUBCATEGORIES = 50;
 const OWNER_UID = '1';
 
 /* ───────────────────────── response helpers ───────────────────────── */
@@ -288,9 +299,20 @@ function category_key(string $name): string
     return function_exists('mb_strtolower') ? mb_strtolower($name, 'UTF-8') : strtolower($name);
 }
 
+function default_subcategories(): array
+{
+    return ['official' => [], 'pending' => []];
+}
+
 function default_categories(): array
 {
-    return ['official' => DEFAULT_OFFICIAL_CATEGORIES, 'pending' => []];
+    return [
+        'official'      => DEFAULT_OFFICIAL_CATEGORIES,
+        'pending'       => [],
+        'subcategories' => [
+            category_key(DRAWING_BOARD_CATEGORY) => default_subcategories(),
+        ],
+    ];
 }
 
 function save_categories(array $cats): void
@@ -319,8 +341,10 @@ function load_categories(): array
         return default_categories();
     }
 
+    $dirty = false;
     $official = [];
     $seen = [];
+    $drawingKey = category_key(DRAWING_BOARD_CATEGORY);
     $rawOfficial = isset($j['official']) && is_array($j['official']) ? $j['official'] : [];
     foreach ($rawOfficial as $c) {
         if (!is_string($c)) {
@@ -330,10 +354,13 @@ function load_categories(): array
         if (!valid_category_name($c)) {
             continue;
         }
-        $k = category_key($c);
-        if ($k === category_key(VOTE_BOARD_CATEGORY)) {
+        if (category_key($c) === category_key(VOTE_BOARD_CATEGORY)) {
             continue; // reserved for the category-proposal board
         }
+        if (category_key($c) === $drawingKey) {
+            $c = DRAWING_BOARD_CATEGORY;
+        }
+        $k = category_key($c);
         if (isset($seen[$k])) {
             continue;
         }
@@ -345,6 +372,12 @@ function load_categories(): array
         foreach ($official as $c) {
             $seen[category_key($c)] = true;
         }
+        $dirty = true;
+    }
+    if (!isset($seen[$drawingKey])) {
+        $official[] = DRAWING_BOARD_CATEGORY;
+        $seen[$drawingKey] = true;
+        $dirty = true;
     }
 
     $pending = [];
@@ -389,7 +422,89 @@ function load_categories(): array
         $pendingIds[$id] = true;
     }
 
-    return ['official' => $official, 'pending' => $pending];
+    $hasSubMap = isset($j['subcategories']) && is_array($j['subcategories'])
+        && array_key_exists($drawingKey, $j['subcategories'])
+        && is_array($j['subcategories'][$drawingKey]);
+    if (!$hasSubMap) {
+        $dirty = true;
+    }
+    $rawSub = $hasSubMap ? $j['subcategories'][$drawingKey] : [];
+
+    $subOfficial = [];
+    $subSeen = [];
+    $rawSubOfficial = isset($rawSub['official']) && is_array($rawSub['official']) ? $rawSub['official'] : [];
+    foreach ($rawSubOfficial as $sc) {
+        if (!is_string($sc)) {
+            continue;
+        }
+        $sc = clean_category_name($sc);
+        if (!valid_category_name($sc)) {
+            continue;
+        }
+        $sk = category_key($sc);
+        if (isset($subSeen[$sk])) {
+            continue;
+        }
+        $subSeen[$sk] = true;
+        $subOfficial[] = $sc;
+    }
+
+    $subPending = [];
+    $subPendingIds = [];
+    $rawSubPending = isset($rawSub['pending']) && is_array($rawSub['pending']) ? $rawSub['pending'] : [];
+    foreach ($rawSubPending as $sp) {
+        if (!is_array($sp)) {
+            continue;
+        }
+        $sid = isset($sp['id']) && is_string($sp['id']) ? $sp['id'] : '';
+        if (!preg_match('/^[a-f0-9]{12}$/', $sid) || isset($subPendingIds[$sid])) {
+            continue;
+        }
+        $sname = isset($sp['name']) && is_string($sp['name']) ? clean_category_name($sp['name']) : '';
+        if (!valid_category_name($sname)) {
+            continue;
+        }
+        $sk = category_key($sname);
+        if (isset($subSeen[$sk])) {
+            continue;
+        }
+        $svotes = [];
+        if (isset($sp['votes']) && is_array($sp['votes'])) {
+            foreach ($sp['votes'] as $svuid => $sv) {
+                if (!is_string($svuid) || !is_string($sv)) {
+                    continue;
+                }
+                if ($sv === 'yes' || $sv === 'no') {
+                    $svotes[substr($svuid, 0, 64)] = $sv;
+                }
+            }
+        }
+        $subPending[] = [
+            'id'      => $sid,
+            'name'    => $sname,
+            'by'      => isset($sp['by']) && is_string($sp['by']) ? substr($sp['by'], 0, 64) : '',
+            'by_uid'  => isset($sp['by_uid']) && is_string($sp['by_uid']) ? substr($sp['by_uid'], 0, 64) : '',
+            'created' => isset($sp['created']) && is_int($sp['created']) ? $sp['created'] : time(),
+            'votes'   => $svotes,
+        ];
+        $subSeen[$sk] = true;
+        $subPendingIds[$sid] = true;
+    }
+
+    $cats = [
+        'official'      => $official,
+        'pending'       => $pending,
+        'subcategories' => [
+            $drawingKey => [
+                'official' => $subOfficial,
+                'pending'  => $subPending,
+            ],
+        ],
+    ];
+    if ($dirty) {
+        save_categories($cats);
+    }
+    return $cats;
 }
 
 function category_lock()
@@ -442,13 +557,28 @@ function categories_payload(array $cats, array $user): array
     foreach ($cats['pending'] as $p) {
         $pending[] = category_view($p, $uid);
     }
+    $drawingKey = category_key(DRAWING_BOARD_CATEGORY);
+    $sub = isset($cats['subcategories'][$drawingKey]) && is_array($cats['subcategories'][$drawingKey])
+        ? $cats['subcategories'][$drawingKey] : default_subcategories();
+    $subPending = [];
+    foreach (($sub['pending'] ?? []) as $sp) {
+        $subPending[] = category_view($sp, $uid);
+    }
+    $subOfficial = isset($sub['official']) && is_array($sub['official']) ? $sub['official'] : [];
     return [
-        'official'    => $cats['official'],
-        'pending'     => $pending,
-        'board'       => VOTE_BOARD_CATEGORY,
-        'signedIn'    => (bool)$user['signedIn'],
-        'uid'         => $user['signedIn'] ? (string)$user['uid'] : null,
-        'can_instant' => $user['signedIn'] && (string)$user['uid'] === OWNER_UID,
+        'official'      => $cats['official'],
+        'pending'       => $pending,
+        'board'         => VOTE_BOARD_CATEGORY,
+        'subcategories' => [
+            $drawingKey => [
+                'category' => DRAWING_BOARD_CATEGORY,
+                'official' => array_values($subOfficial),
+                'pending'  => $subPending,
+            ],
+        ],
+        'signedIn'      => (bool)$user['signedIn'],
+        'uid'           => $user['signedIn'] ? (string)$user['uid'] : null,
+        'can_instant'   => $user['signedIn'] && (string)$user['uid'] === OWNER_UID,
     ];
 }
 
@@ -535,15 +665,21 @@ function build_post_entry(string $owner, string $jsonFile): ?array
     if ($category === '' || !valid_category_name($category)) {
         $category = 'General';
     }
+    $subcategory = isset($meta['subcategory']) && is_string($meta['subcategory'])
+        ? clean_category_name($meta['subcategory']) : '';
+    if ($subcategory === '' || !valid_category_name($subcategory)) {
+        $subcategory = null;
+    }
     $mtime = (int)@filemtime($full);
     return [
-        'id'         => $id,
-        'owner'      => $owner,
-        'owner_name' => $bits[0] ?? $owner,
-        'owner_id'   => $bits[1] ?? '',
-        'text'       => $text,
-        'category'   => $category,
-        'image'      => $imageUrl,
+        'id'          => $id,
+        'owner'       => $owner,
+        'owner_name'  => $bits[0] ?? $owner,
+        'owner_id'    => $bits[1] ?? '',
+        'text'        => $text,
+        'category'    => $category,
+        'subcategory' => $subcategory,
+        'image'       => $imageUrl,
         'created'    => isset($meta['created']) && is_int($meta['created']) ? $meta['created'] : $mtime,
         'updated'    => isset($meta['updated']) && is_int($meta['updated']) ? $meta['updated'] : $mtime,
     ];
@@ -574,6 +710,68 @@ function list_posts(): array
 
 /* ───────────────────────── create / delete ───────────────────────── */
 
+function receive_uploaded_image(): ?array
+{
+    if (!isset($_FILES['image']) || !is_array($_FILES['image'])
+        || ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    $img = $_FILES['image'];
+    if ($img['error'] !== UPLOAD_ERR_OK) {
+        fail(upload_error_message((int)$img['error'], 'Image'));
+    }
+    if ((int)$img['size'] > MAX_POST_BYTES) {
+        fail('Image exceeds the 8 MiB limit.');
+    }
+    if (!is_uploaded_file((string)($img['tmp_name'] ?? ''))) {
+        fail('Image was not received.');
+    }
+    $ext = strtolower(pathinfo((string)($img['name'] ?? ''), PATHINFO_EXTENSION));
+    $allowed = [
+        'png'  => ['image/png', 'image/x-png'],
+        'jpg'  => ['image/jpeg', 'image/pjpeg'],
+        'jpeg' => ['image/jpeg', 'image/pjpeg'],
+        'webp' => ['image/webp'],
+        'gif'  => ['image/gif'],
+    ];
+    if (!isset($allowed[$ext])) {
+        fail('Image must be a PNG, JPG, WebP or GIF.');
+    }
+    if (class_exists('finfo')) {
+        $fi = new finfo(FILEINFO_MIME_TYPE);
+        $mime = (string)$fi->file($img['tmp_name']);
+        if ($mime !== '' && !in_array($mime, $allowed[$ext], true)) {
+            fail('Image content does not match its extension (' . $mime . ').');
+        }
+    }
+    $info = @getimagesize($img['tmp_name']);
+    if (!$info || $info[0] < 1 || $info[1] < 1) {
+        fail('Image is not a readable picture.');
+    }
+    return ['tmp_name' => $img['tmp_name'], 'ext' => $ext];
+}
+
+function find_official_subcategory(array $cats, string $raw): ?string
+{
+    $raw = clean_category_name($raw);
+    if ($raw === '') {
+        return null;
+    }
+    $drawingKey = category_key(DRAWING_BOARD_CATEGORY);
+    $sub = isset($cats['subcategories'][$drawingKey]) && is_array($cats['subcategories'][$drawingKey])
+        ? $cats['subcategories'][$drawingKey] : null;
+    if (!is_array($sub) || !isset($sub['official']) || !is_array($sub['official'])) {
+        return null;
+    }
+    $key = category_key($raw);
+    foreach ($sub['official'] as $name) {
+        if (is_string($name) && category_key($name) === $key) {
+            return $name;
+        }
+    }
+    return null;
+}
+
 function handle_create(array $user): void
 {
     if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
@@ -590,43 +788,7 @@ function handle_create(array $user): void
 
     $text = clean_post_text((string)($_POST['text'] ?? ''));
 
-    $image = null;
-    if (isset($_FILES['image']) && is_array($_FILES['image'])
-        && ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-        $img = $_FILES['image'];
-        if ($img['error'] !== UPLOAD_ERR_OK) {
-            fail(upload_error_message((int)$img['error'], 'Image'));
-        }
-        if ((int)$img['size'] > MAX_POST_BYTES) {
-            fail('Image exceeds the 8 MiB limit.');
-        }
-        if (!is_uploaded_file((string)($img['tmp_name'] ?? ''))) {
-            fail('Image was not received.');
-        }
-        $ext = strtolower(pathinfo((string)($img['name'] ?? ''), PATHINFO_EXTENSION));
-        $allowed = [
-            'png'  => ['image/png', 'image/x-png'],
-            'jpg'  => ['image/jpeg', 'image/pjpeg'],
-            'jpeg' => ['image/jpeg', 'image/pjpeg'],
-            'webp' => ['image/webp'],
-            'gif'  => ['image/gif'],
-        ];
-        if (!isset($allowed[$ext])) {
-            fail('Image must be a PNG, JPG, WebP or GIF.');
-        }
-        if (class_exists('finfo')) {
-            $fi = new finfo(FILEINFO_MIME_TYPE);
-            $mime = (string)$fi->file($img['tmp_name']);
-            if ($mime !== '' && !in_array($mime, $allowed[$ext], true)) {
-                fail('Image content does not match its extension (' . $mime . ').');
-            }
-        }
-        $info = @getimagesize($img['tmp_name']);
-        if (!$info || $info[0] < 1 || $info[1] < 1) {
-            fail('Image is not a readable picture.');
-        }
-        $image = ['tmp_name' => $img['tmp_name'], 'ext' => $ext];
-    }
+    $image = receive_uploaded_image();
 
     if ($text === '' && $image === null) {
         fail('Write something or attach an image.');
@@ -652,6 +814,18 @@ function handle_create(array $user): void
         }
     }
 
+    $subcategory = null;
+    if (category_key($matchedCategory) === category_key(DRAWING_BOARD_CATEGORY)) {
+        $rawSub = clean_category_name((string)($_POST['subcategory'] ?? ''));
+        if ($rawSub !== '') {
+            $matchedSub = find_official_subcategory($cats, $rawSub);
+            if ($matchedSub === null) {
+                fail('Choose an official Drawing Board subcategory (or propose it first).');
+            }
+            $subcategory = $matchedSub;
+        }
+    }
+
     $owner = $user['name'] . ':' . $user['uid'];
     $ownerDir = POST_ROOT . '/' . $owner;
     ensure_dir(POST_ROOT);
@@ -670,11 +844,12 @@ function handle_create(array $user): void
     $id = bin2hex(random_bytes(8));
     $now = time();
     $meta = [
-        'text'     => $text,
-        'category' => $matchedCategory,
-        'image'    => $imageName,
-        'created'  => $now,
-        'updated'  => $now,
+        'text'        => $text,
+        'category'    => $matchedCategory,
+        'subcategory' => $subcategory,
+        'image'       => $imageName,
+        'created'     => $now,
+        'updated'     => $now,
     ];
     if (!@file_put_contents($ownerDir . '/' . $id . '.json', json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT))) {
         fail('Server could not save the post — check permissions on /uploads/posts.', 500);
@@ -708,6 +883,112 @@ function handle_delete(array $user): void
         @unlink($ownerDir . '/' . $imageFile);
     }
     respond(true, ['deleted' => $id]);
+}
+
+function handle_update(array $user): void
+{
+    $id = (string)($_POST['id'] ?? '');
+    if (!preg_match('/^[a-f0-9]{16}$/', $id)) {
+        fail('Unknown post.', 404);
+    }
+    $owner = $user['name'] . ':' . $user['uid'];
+    $ownerDir = POST_ROOT . '/' . $owner;
+    $jsonPath = $ownerDir . '/' . $id . '.json';
+    if (!is_file($jsonPath)) {
+        fail('Post not found.', 404);
+    }
+    $meta = json_decode((string)@file_get_contents($jsonPath), true);
+    if (!is_array($meta)) {
+        fail('Could not read this post.', 500);
+    }
+    $category = isset($meta['category']) && is_string($meta['category'])
+        ? clean_category_name($meta['category']) : '';
+    if ($category === '' || !valid_category_name($category)) {
+        $category = 'General';
+    }
+    $oldText = isset($meta['text']) && is_string($meta['text']) ? $meta['text'] : '';
+    $newText = array_key_exists('text', $_POST)
+        ? clean_post_text((string)$_POST['text']) : $oldText;
+
+    $oldImage = null;
+    if (isset($meta['image']) && is_string($meta['image']) && valid_image_file($meta['image'])
+        && is_file($ownerDir . '/' . $meta['image'])) {
+        $oldImage = $meta['image'];
+    }
+    $image = receive_uploaded_image();
+    $removeImage = (string)($_POST['remove_image'] ?? '') === '1';
+    $finalImage = $oldImage;
+    if ($image !== null) {
+        $finalImage = '__NEW__';
+    } elseif ($removeImage) {
+        $finalImage = null;
+    }
+    if ($newText === '' && $finalImage === null) {
+        fail('Write something or attach an image.');
+    }
+
+    $subcategory = isset($meta['subcategory']) && is_string($meta['subcategory'])
+        ? clean_category_name($meta['subcategory']) : '';
+    if ($subcategory === '' || !valid_category_name($subcategory)) {
+        $subcategory = null;
+    }
+    if (category_key($category) === category_key(DRAWING_BOARD_CATEGORY)) {
+        if (array_key_exists('subcategory', $_POST)) {
+            $rawSub = clean_category_name((string)$_POST['subcategory']);
+            if ($rawSub === '') {
+                $subcategory = null;
+            } else {
+                $cats = load_categories();
+                $matchedSub = find_official_subcategory($cats, $rawSub);
+                if ($matchedSub === null) {
+                    fail('Choose an official Drawing Board subcategory (or propose it first).');
+                }
+                $subcategory = $matchedSub;
+            }
+        }
+    } else {
+        $subcategory = null;
+    }
+
+    $newImageName = null;
+    if ($image !== null) {
+        $newImageName = bin2hex(random_bytes(8)) . '.' . $image['ext'];
+        $dest = $ownerDir . '/' . $newImageName;
+        if (!@move_uploaded_file($image['tmp_name'], $dest)) {
+            fail('Server could not store the image — check permissions on /uploads/posts.', 500);
+        }
+        @chmod($dest, 0644);
+        $finalImage = $newImageName;
+    }
+
+    $now = time();
+    $metaOut = [
+        'text'        => $newText,
+        'category'    => $category,
+        'subcategory' => $subcategory,
+        'image'       => $finalImage,
+        'created'     => isset($meta['created']) && is_int($meta['created']) ? $meta['created'] : $now,
+        'updated'     => $now,
+    ];
+    $json = json_encode($metaOut, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    $tmp = $jsonPath . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (!is_string($json) || @file_put_contents($tmp, $json, LOCK_EX) === false || !@rename($tmp, $jsonPath)) {
+        @unlink($tmp);
+        if ($newImageName !== null && is_file($ownerDir . '/' . $newImageName)) {
+            @unlink($ownerDir . '/' . $newImageName);
+        }
+        fail('Server could not save the post — check permissions on /uploads/posts.', 500);
+    }
+    @chmod($jsonPath, 0644);
+    if ($oldImage !== null && $oldImage !== $finalImage && is_file($ownerDir . '/' . $oldImage)) {
+        @unlink($ownerDir . '/' . $oldImage);
+    }
+
+    respond(true, [
+        'post' => build_post_entry($owner, $id . '.json'),
+        'user' => $user['name'],
+        'uid'  => $user['uid'],
+    ]);
 }
 
 /* ───────────────────────── categories ───────────────────────── */
@@ -830,6 +1111,132 @@ function handle_category_vote(array $user): void
     ]));
 }
 
+function handle_subcategory_create(array $user): void
+{
+    $name = clean_category_name((string)($_POST['name'] ?? ''));
+    if (!valid_category_name($name)) {
+        fail("Subcategory names must be 1–40 characters: letters, numbers, spaces, or . _ - ' & ! ? +");
+    }
+    $uid = (string)$user['uid'];
+    $drawingKey = category_key(DRAWING_BOARD_CATEGORY);
+    $lock = category_lock();
+    $cats = load_categories();
+    $sub = isset($cats['subcategories'][$drawingKey]) && is_array($cats['subcategories'][$drawingKey])
+        ? $cats['subcategories'][$drawingKey] : default_subcategories();
+    $cats['subcategories'][$drawingKey] = $sub;
+    $key = category_key($name);
+    foreach ($sub['official'] as $existing) {
+        if (category_key($existing) === $key) {
+            category_unlock($lock);
+            fail('That subcategory already exists.');
+        }
+    }
+    foreach ($sub['pending'] as $p) {
+        if (category_key($p['name']) === $key) {
+            category_unlock($lock);
+            fail('That subcategory is already proposed — vote on it instead.');
+        }
+    }
+
+    if ($uid === OWNER_UID) {
+        $cats['subcategories'][$drawingKey]['official'][] = $name;
+        save_categories($cats);
+        $payload = categories_payload($cats, $user);
+        category_unlock($lock);
+        respond(true, array_merge($payload, [
+            'instant'     => true,
+            'subcategory' => $name,
+            'board'       => DRAWING_BOARD_CATEGORY,
+        ]));
+    }
+
+    if (count($sub['pending']) >= MAX_PENDING_SUBCATEGORIES) {
+        category_unlock($lock);
+        fail('Too many subcategory proposals are pending right now.');
+    }
+    $id = bin2hex(random_bytes(6));
+    $proposal = [
+        'id'      => $id,
+        'name'    => $name,
+        'by'      => $user['name'],
+        'by_uid'  => $uid,
+        'created' => time(),
+        'votes'   => [],
+    ];
+    array_unshift($cats['subcategories'][$drawingKey]['pending'], $proposal);
+    save_categories($cats);
+    $payload = categories_payload($cats, $user);
+    $view = category_view($proposal, $uid);
+    category_unlock($lock);
+    respond(true, array_merge($payload, [
+        'instant'  => false,
+        'proposal' => $view,
+        'board'    => DRAWING_BOARD_CATEGORY,
+    ]));
+}
+
+function handle_subcategory_vote(array $user): void
+{
+    $id = (string)($_POST['id'] ?? '');
+    $vote = (string)($_POST['vote'] ?? '');
+    if (!preg_match('/^[a-f0-9]{12}$/', $id)) {
+        fail('Unknown subcategory proposal.', 404);
+    }
+    if ($vote !== 'yes' && $vote !== 'no') {
+        fail('Vote must be yes or no.');
+    }
+    $uid = (string)$user['uid'];
+    $drawingKey = category_key(DRAWING_BOARD_CATEGORY);
+    $lock = category_lock();
+    $cats = load_categories();
+    $sub = isset($cats['subcategories'][$drawingKey]) && is_array($cats['subcategories'][$drawingKey])
+        ? $cats['subcategories'][$drawingKey] : default_subcategories();
+    $cats['subcategories'][$drawingKey] = $sub;
+    $idx = null;
+    foreach ($cats['subcategories'][$drawingKey]['pending'] as $i => $p) {
+        if ($p['id'] === $id) {
+            $idx = $i;
+            break;
+        }
+    }
+    if ($idx === null) {
+        category_unlock($lock);
+        fail('Unknown or already officialized subcategory proposal.', 404);
+    }
+    $proposal = $cats['subcategories'][$drawingKey]['pending'][$idx];
+    if ((string)$proposal['by_uid'] === $uid) {
+        category_unlock($lock);
+        fail('You cannot vote on your own subcategory proposal.');
+    }
+
+    $proposal['votes'][$uid] = $vote;
+    $yes = 0;
+    $no = 0;
+    foreach ($proposal['votes'] as $v) {
+        if ($v === 'yes') {
+            $yes++;
+        } elseif ($v === 'no') {
+            $no++;
+        }
+    }
+    $officialized = false;
+    if (($vote === 'yes' && $uid === OWNER_UID) || ($yes > $no && $yes >= 1)) {
+        $cats['subcategories'][$drawingKey]['official'][] = $proposal['name'];
+        array_splice($cats['subcategories'][$drawingKey]['pending'], $idx, 1);
+        $officialized = true;
+    } else {
+        $cats['subcategories'][$drawingKey]['pending'][$idx] = $proposal;
+    }
+    save_categories($cats);
+    $payload = categories_payload($cats, $user);
+    category_unlock($lock);
+    respond(true, array_merge($payload, [
+        'officialized' => $officialized,
+        'subcategory'  => $proposal['name'],
+        'board'        => DRAWING_BOARD_CATEGORY,
+    ]));
+}
+
 /* ───────────────────────── image delivery ───────────────────────── */
 
 function send_image(string $owner, string $file): void
@@ -908,11 +1315,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($action === 'delete') {
         handle_delete($u);
     }
+    if ($action === 'update') {
+        handle_update($u);
+    }
     if ($action === 'category') {
         handle_category_create($u);
     }
     if ($action === 'vote-category') {
         handle_category_vote($u);
+    }
+    if ($action === 'subcategory') {
+        handle_subcategory_create($u);
+    }
+    if ($action === 'vote-subcategory') {
+        handle_subcategory_vote($u);
     }
     handle_create($u);
 }

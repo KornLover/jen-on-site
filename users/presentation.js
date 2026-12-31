@@ -636,7 +636,7 @@
       text: "My chud brother ate the entire tub of ice cream" },
     { owner: "17andtired", uid: "218", cat: "General", mins: 12,
       text: "my english teacher said my essay had 'too much aura' and gave me a 62. i fear i am cooked." },
-    { owner: "mothgoblin", uid: "204", cat: "Art", art: "demon", mins: 24,
+    { owner: "mothgoblin", uid: "204", cat: "Drawing Board", sub: "Sketchbook", art: "demon", mins: 24,
       text: "drew my sleep paralysis demon as a little guy. he's shy now. we're chill." },
     { owner: "pixelpigeon", uid: "211", cat: "Games", art: "pixel", mins: 43,
       text: "started making a game where you're a guy trying to finish homework before 2am" },
@@ -646,7 +646,7 @@
       text: "why does the school wifi work everywhere except the one room where we actually need it" },
     { owner: "ricecakes", uid: "241", cat: "Show & Tell", art: "scene", mins: 128,
       text: "started writing a book. chapter one is a guy walking. he's so real for that." },
-    { owner: "breadbug", uid: "219", cat: "Art", art: "frog", mins: 166,
+    { owner: "breadbug", uid: "219", cat: "Drawing Board", sub: "OCs", art: "frog", mins: 166,
       text: "found out you can just draw a weird little creature and nobody can stop you. dangerous information." },
     { owner: "17andtired", uid: "218", cat: "General", mins: 205,
       text: "group project update: i did the slides, one guy did vibes, the third guy has entered the witness protection program" },
@@ -656,23 +656,24 @@
       text: "my mom called my drawing 'interesting' which means she thinks it's cursed" },
     { owner: "pixelpigeon", uid: "211", cat: "Dev Logs", art: "night", mins: 388,
       text: "me and the boys at 3am making a website instead of sleeping. we are so back" },
-    { owner: "lampbug", uid: "227", cat: "Art", art: "frogsleep", mins: 462,
+    { owner: "lampbug", uid: "227", cat: "Drawing Board", sub: "Sketchbook", art: "frogsleep", mins: 462,
       text: "today's mood: a frog in bed at 3pm wondering why he's tired" },
     { owner: "soupkid", uid: "233", cat: "Art", art: "doodle", mins: 535,
       text: "my entire personality is a playlist and a half-finished drawing" },
     { owner: "deadpixel", uid: "266", cat: "General", mins: 604,
       text: "cafeteria mystery meat has more lore than the book we're reading in class" },
-    { owner: "17andtired", uid: "218", cat: "Art", art: "abstract", mins: 688,
+    { owner: "17andtired", uid: "218", cat: "Drawing Board", sub: "WIP", art: "abstract", mins: 688, editedMins: 120,
       text: "small win: i finally finished a drawing before midnight. character development." },
   ];
 
-  const FAKE_CATEGORIES = ["General", "Art", "Games", "Dev Logs", "Show & Tell", "Feedback"];
+  const FAKE_CATEGORIES = ["General", "Drawing Board", "Art", "Games", "Dev Logs", "Show & Tell", "Feedback"];
 
   function buildFakePosts() {
     const seed = getSeed();
     const now = Math.floor(Date.now() / 1000);
     return FAKE_POST_DEFS.map((p, i) => {
       const created = now - p.mins * 60;
+      const updated = p.editedMins ? now - p.editedMins * 60 : created;
       const image = p.art ? renderPostArt(p.art, seed + i * 7919 + 13) : null;
       return {
         id: fakeHex16(seed, i),
@@ -681,9 +682,10 @@
         owner_id: p.uid,
         text: p.text,
         category: p.cat,
+        subcategory: p.sub || null,
         image,
         created,
-        updated: created,
+        updated,
       };
     });
   }
@@ -698,6 +700,16 @@
         { id: "2am-thoughts", name: "2am-thoughts", by: "lampbug", by_uid: "227", created: now - 18500, yes: 14, no: 1, my_vote: null, votes_total: 15 },
       ],
       board: "vote-creation",
+      subcategories: {
+        "drawing board": {
+          category: "Drawing Board",
+          official: ["Sketchbook", "OCs", "WIP", "Pixel Art"],
+          pending: [
+            { id: "a1b2c3d4e5f6", name: "Comics", by: "mothgoblin", by_uid: "204", created: now - 2600, yes: 9, no: 1, my_vote: null, votes_total: 10 },
+            { id: "b2c3d4e5f6a1", name: "Character Design", by: "lampbug", by_uid: "227", created: now - 7400, yes: 7, no: 2, my_vote: null, votes_total: 9 },
+          ],
+        },
+      },
       signedIn: !isGuest,
       uid: isGuest ? null : OWNER_UID,
       can_instant: !isGuest,

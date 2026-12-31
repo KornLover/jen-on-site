@@ -8,12 +8,12 @@
     <script src="/ads-config.js"></script>
     <script src="/ads.js" defer></script>
     <link rel="stylesheet" href="main.css">
-    <link rel="stylesheet" href="/users/posts.css">
+    <link rel="stylesheet" href="/users/posts.css?v=3">
       <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
     <script src="/users/handwriting.js?v=2"></script>
     <link rel="stylesheet" href="/users/presentation.css?v=1">
-    <script src="/users/presentation.js?v=1"></script>
+    <script src="/users/presentation.js?v=2"></script>
   </head>
   <body>
     <div class="page-title">
@@ -70,6 +70,29 @@
         <div id="votePending" class="vote-pending"></div>
       </section>
 
+      <section class="vote-board sub-board hidden" id="subBoard" aria-labelledby="subBoardHeading">
+        <div class="vote-board__head">
+          <div>
+            <h2 id="subBoardHeading" class="vote-board__title">★ Drawing Board · subcategories</h2>
+            <p class="vote-board__sub">Post your art and update your own posts as it evolves. Propose a Drawing Board subcategory below — other users like or dislike it, and more likes than dislikes officializes it.</p>
+          </div>
+          <span id="subBoardCount" class="vote-board__count">0 pending</span>
+        </div>
+        <div id="subFilter" class="sub-filter" role="group" aria-label="Filter Drawing Board posts by subcategory"></div>
+        <p id="subLoginNote" class="vote-board__note hidden">
+          <a class="btn btn--small" href="/users/login.html">Log in</a> to propose a subcategory or vote.
+        </p>
+        <form id="subForm" class="cat-form hidden">
+          <label class="visually-hidden" for="subName">New Drawing Board subcategory</label>
+          <input id="subName" name="name" type="text" maxlength="40" autocomplete="off"
+                 placeholder="Propose a subcategory…" />
+          <button id="subBtn" class="btn btn--primary" type="submit">Propose</button>
+        </form>
+        <p id="subOwnerNote" class="vote-board__owner hidden">Owner account: new subcategories are officialized instantly.</p>
+        <p id="subResult" class="posts-result" role="status" aria-live="polite"></p>
+        <div id="subPending" class="vote-pending"></div>
+      </section>
+
       <p id="loginNote" class="hidden">
         <a class="btn btn--small" href="/guests/signup.html">Sign up</a>
         or <a href="/users/login.html">log in</a> to write a post.
@@ -86,6 +109,10 @@
             <label class="composer__cat">
               <span>Category</span>
               <select id="postCategory" name="category"></select>
+            </label>
+            <label class="composer__cat hidden" id="subCatWrap">
+              <span>Subcategory</span>
+              <select id="postSubcategory" name="subcategory"></select>
             </label>
             <label class="composer__file">
               <span>Image (optional)</span>
@@ -108,6 +135,6 @@
     </main>
 
     <div class="ad-slot" data-jen-ad="banner"></div>
-    <script src="/users/posts.js?v=2" defer></script>
+    <script src="/users/posts.js?v=3" defer></script>
   </body>
 </html>
