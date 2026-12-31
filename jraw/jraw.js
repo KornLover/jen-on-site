@@ -2158,6 +2158,515 @@
   }
   initBrushUi();
 
+  /* ── hidden easter egg: digital rainbow scratch art ──
+     Enter ↑ ↑ ↓ ↓ ← → ← → b a, then Enter or Space, on the main
+     drawing screen. Every card gets a freshly randomized rainbow
+     gradient (linear, radial, or conic swirl), glowing hues, ribbons,
+     and sparkles under a scratchable dark coating. */
+  const SCRATCH_CODE = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+  const SCRATCH_W = 960;
+  const SCRATCH_H = 600;
+  let scratchPressed = [];
+  let scratchArmed = false;
+  let scratchDrawing = false;
+  let scratchLast = null;
+  let scratchBound = false;
+
+  function scratchKeyName(e) {
+    const k = e.key || "";
+    if (k === " " || k === "Spacebar" || k === "Space") return "space";
+    if (k.length === 1) return k.toLowerCase();
+    return k;
+  }
+
+  function isEditableTarget(target) {
+    return !!(target && target.closest && target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']"));
+  }
+
+  function handleScratchKeys(e) {
+    const dlg = $("#dlgScratchArt");
+    if (dlg && dlg.open) {
+      // Keep main-canvas shortcuts from firing behind the scratch card,
+      // but let Escape and normal input controls work as expected.
+      if (e.key !== "Escape") e.stopImmediatePropagation();
+      return;
+    }
+    if (isEditableTarget(e.target)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing) return;
+    if (document.querySelector("dialog[open]")) return;
+
+    const k = scratchKeyName(e);
+    if (scratchArmed) {
+      if (k === "Enter" || k === "space") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        scratchArmed = false;
+        scratchPressed = [];
+        openScratchArt();
+        return;
+      }
+      scratchArmed = false;
+      scratchPressed = [];
+    }
+
+    scratchPressed.push(k);
+    if (scratchPressed.length > SCRATCH_CODE.length) {
+      scratchPressed = scratchPressed.slice(-SCRATCH_CODE.length);
+    }
+
+    const fullMatch = scratchPressed.length === SCRATCH_CODE.length &&
+      SCRATCH_CODE.every((v, i) => v === scratchPressed[i]);
+    if (fullMatch) {
+      scratchPressed = [];
+      scratchArmed = true;
+      e.stopImmediatePropagation();
+      if (k.startsWith("Arrow")) e.preventDefault();
+      return;
+    }
+
+    let keep = 0;
+    for (let len = Math.min(scratchPressed.length, SCRATCH_CODE.length - 1); len >= 1; len--) {
+      let ok = true;
+      const start = scratchPressed.length - len;
+      for (let i = 0; i < len; i++) {
+        if (scratchPressed[start + i] !== SCRATCH_CODE[i]) { ok = false; break; }
+      }
+      if (ok) { keep = len; break; }
+    }
+    scratchPressed = keep ? scratchPressed.slice(-keep) : [];
+    if (keep > 0) {
+      e.stopImmediatePropagation();
+      if (k.startsWith("Arrow")) e.preventDefault();
+    }
+  }
+
+  function scratchHsl(h, s, l, a) {
+    const hue = Math.round(((h % 360) + 360) % 360);
+    const sat = Math.round(s);
+    const lit = Math.round(l);
+    if (a === undefined) return `hsl(${hue}, ${sat}%, ${lit}%)`;
+    return `hsla(${hue}, ${sat}%, ${lit}%, ${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  }
+
+  function makeScratchStops(closed) {
+    const start = rand(0, 360);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const count = 6 + Math.floor(Math.random() * 4);
+    const span = closed ? 360 : rand(245, 340);
+    const stops = [];
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const hue = start + dir * span * t + rand(-11, 11);
+      stops.push([t, scratchHsl(hue, rand(82, 100), rand(56, 68))]);
+    }
+    return stops;
+  }
+
+  function addScratchStops(gradient, stops) {
+    for (const [pos, color] of stops) {
+      gradient.addColorStop(Math.max(0, Math.min(1, pos)), color);
+    }
+  }
+
+  function scratchStar(ctx, x, y, size, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rad = i % 2 === 0 ? size : size * 0.36;
+      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function scratchSwirl(ctx, cx, cy, radius, turns, startAngle, dir, color, width, alpha) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(startAngle);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    const steps = Math.max(72, Math.round(turns * 56));
+    const wobble = radius * rand(0.03, 0.09);
+    const wobbleFreq = rand(4, 9);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = turns * Math.PI * 2 * t * dir;
+      const rad = radius * Math.pow(t, 0.92);
+      const x = Math.cos(ang) * rad + Math.sin(t * wobbleFreq + startAngle) * wobble * t;
+      const y = Math.sin(ang) * rad + Math.cos(t * (wobbleFreq + 2) + startAngle) * wobble * t;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawScratchRainbow() {
+    const cv = $("#scratchRainbow");
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height;
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, w, h);
+
+    const baseStops = makeScratchStops(false);
+    const stylePick = Math.random();
+    let gradient;
+    if (stylePick < 0.42) {
+      // Diagonal linear rainbow wash — angle and palette vary each card.
+      const ang = rand(0, Math.PI * 2);
+      const cx = w * rand(0.35, 0.65), cy = h * rand(0.35, 0.65);
+      const reach = Math.max(w, h) * rand(0.68, 0.88);
+      gradient = ctx.createLinearGradient(
+        cx - Math.cos(ang) * reach, cy - Math.sin(ang) * reach,
+        cx + Math.cos(ang) * reach, cy + Math.sin(ang) * reach
+      );
+      addScratchStops(gradient, baseStops);
+    } else if (stylePick < 0.74) {
+      // Radial rainbow burst from a random point.
+      const cx = w * rand(0.22, 0.78), cy = h * rand(0.22, 0.78);
+      const reach = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * rand(0.95, 1.18);
+      gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
+      addScratchStops(gradient, baseStops);
+    } else if (typeof ctx.createConicGradient === "function") {
+      // Conic rainbow swirl if the browser supports it.
+      const cx = w * rand(0.26, 0.74), cy = h * rand(0.26, 0.74);
+      gradient = ctx.createConicGradient(rand(0, Math.PI * 2), cx, cy);
+      addScratchStops(gradient, makeScratchStops(true));
+    } else {
+      const ang = rand(0, Math.PI * 2);
+      gradient = ctx.createLinearGradient(0, 0, w * (0.5 + Math.cos(ang) * 0.5), h * (0.5 + Math.sin(ang) * 0.5));
+      addScratchStops(gradient, baseStops);
+    }
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft glowing colour spots add depth and movement.
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const blobs = 7 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < blobs; i++) {
+      const bx = rand(0, w), by = rand(0, h);
+      const br = rand(h * 0.12, h * 0.44);
+      const hue = rand(0, 360);
+      const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      g.addColorStop(0, scratchHsl(hue, 100, 72, rand(0.16, 0.30)));
+      g.addColorStop(1, scratchHsl(hue, 100, 60, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Wavy translucent ribbons like holographic foil.
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const ribbons = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < ribbons; i++) {
+      const yBase = rand(-h * 0.05, h * 0.95);
+      const amp = rand(h * 0.03, h * 0.12);
+      const freq = rand(0.004, 0.013);
+      const phase = rand(0, Math.PI * 2);
+      const band = rand(h * 0.035, h * 0.11);
+      const hue = rand(0, 360);
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const y = yBase + Math.sin(x * freq + phase) * amp;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      for (let x = w; x >= 0; x -= 24) {
+        const y = yBase + band + Math.sin(x * freq + phase + 0.5) * amp;
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      const rg = ctx.createLinearGradient(0, yBase, 0, yBase + band);
+      rg.addColorStop(0, scratchHsl(hue, 100, 76, 0));
+      rg.addColorStop(0.5, scratchHsl(hue, 100, 80, rand(0.16, 0.34)));
+      rg.addColorStop(1, scratchHsl(hue, 100, 76, 0));
+      ctx.fillStyle = rg;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Layered glossy swirls — spiral curls with random centres, turns,
+    // widths, directions and hues, plus soft loop rings.
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const swirls = 4 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < swirls; i++) {
+      const cx = rand(w * 0.02, w * 0.98), cy = rand(h * 0.04, h * 0.96);
+      const radius = rand(h * 0.10, h * 0.42);
+      const turns = rand(1.1, 3.4);
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const startAngle = rand(0, Math.PI * 2);
+      const hue = rand(0, 360);
+      const width = rand(2, Math.max(3, h * 0.018));
+      scratchSwirl(ctx, cx, cy, radius, turns, startAngle, dir,
+        scratchHsl(hue, 100, rand(64, 86)), width, rand(0.22, 0.58));
+      if (Math.random() < 0.6) {
+        scratchSwirl(ctx, cx + rand(-16, 16), cy + rand(-16, 16), radius * rand(0.45, 0.8),
+          turns * rand(0.8, 1.3), startAngle + rand(0, Math.PI), -dir,
+          scratchHsl(hue + rand(-40, 40), 100, 86), Math.max(1.5, width * 0.42), rand(0.25, 0.6));
+      }
+      if (Math.random() < 0.38) {
+        // occasional white glint curl
+        scratchSwirl(ctx, cx + rand(-24, 24), cy + rand(-24, 24), radius * rand(0.25, 0.6),
+          turns * rand(0.6, 1.1), rand(0, Math.PI * 2), dir, "#ffffff",
+          Math.max(1, width * 0.3), rand(0.22, 0.5));
+      }
+    }
+    const loops = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < loops; i++) {
+      const cx = rand(0, w), cy = rand(0, h);
+      const rad = rand(h * 0.06, h * 0.34);
+      const hue = rand(0, 360);
+      ctx.strokeStyle = scratchHsl(hue, 100, rand(70, 88));
+      ctx.lineWidth = rand(2, 9);
+      ctx.lineCap = "round";
+      ctx.globalAlpha = rand(0.18, 0.45);
+      ctx.beginPath();
+      const start = rand(0, Math.PI * 2);
+      const sweep = rand(Math.PI * 0.55, Math.PI * 1.65);
+      ctx.arc(cx, cy, rad, start, start + sweep);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // A second random tint wash makes each card's palette feel different.
+    ctx.save();
+    ctx.globalCompositeOperation = Math.random() < 0.5 ? "overlay" : "soft-light";
+    const tintHue = rand(0, 360);
+    const tint = ctx.createLinearGradient(rand(0, w), rand(0, h), rand(0, w), rand(0, h));
+    tint.addColorStop(0, scratchHsl(tintHue, 100, 72, rand(0.20, 0.48)));
+    tint.addColorStop(0.55, scratchHsl(tintHue + rand(80, 170), 100, 78, rand(0.10, 0.32)));
+    tint.addColorStop(1, scratchHsl(tintHue + rand(200, 300), 100, 70, rand(0.18, 0.42)));
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+
+    // Glitter speckles and little four-point stars.
+    const sparkles = 95 + Math.floor(Math.random() * 50);
+    for (let i = 0; i < sparkles; i++) {
+      const sx = rand(0, w), sy = rand(0, h);
+      const sr = rand(0.6, 2.4);
+      const light = Math.random() < 0.65 ? 100 : rand(84, 100);
+      const sat = Math.random() < 0.55 ? 0 : rand(70, 100);
+      ctx.fillStyle = scratchHsl(rand(0, 360), sat, light, rand(0.28, 0.9));
+      if (i % 14 === 0) {
+        scratchStar(ctx, sx, sy, rand(4, 9), rand(0, Math.PI));
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Soft gloss sheen across the card.
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, "rgba(255,255,255,0.18)");
+    sheen.addColorStop(0.32, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.68, "rgba(255,255,255,0)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.09)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  function drawScratchCoat() {
+    const cv = $("#scratchCoat");
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    const w = cv.width, h = cv.height;
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#14131d";
+    ctx.fillRect(0, 0, w, h);
+
+    const sheen = ctx.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, "rgba(255,255,255,0.07)");
+    sheen.addColorStop(0.34, "rgba(255,255,255,0)");
+    sheen.addColorStop(0.68, "rgba(160,150,255,0.04)");
+    sheen.addColorStop(1, "rgba(255,255,255,0.055)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 5200; i++) {
+      const x = rand(0, w), y = rand(0, h), s = rand(0.4, 1.4);
+      ctx.fillStyle = Math.random() < 0.6
+        ? `rgba(255,255,255,${rand(0.02, 0.085).toFixed(3)})`
+        : `rgba(0,0,0,${rand(0.12, 0.3).toFixed(3)})`;
+      ctx.fillRect(x, y, s, s);
+    }
+
+    const vg = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, h * 0.85);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,0.28)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalAlpha = 0.15;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 18px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("✦  SCRATCH TO REVEAL  ✦", w / 2, h / 2);
+    ctx.restore();
+  }
+
+  function resetScratchArt() {
+    drawScratchRainbow();
+    drawScratchCoat();
+    scratchDrawing = false;
+    scratchLast = null;
+    const st = $("#scratchStatus");
+    if (st) {
+      const lines = [
+        "Fresh rainbow card ✨ drag to scratch.",
+        "A new randomized rainbow just landed — scratch away!",
+        "New colours, new card ✨ no two are alike.",
+      ];
+      st.textContent = lines[Math.floor(Math.random() * lines.length)];
+    }
+  }
+
+  function openScratchArt() {
+    const dlg = $("#dlgScratchArt");
+    if (!dlg || dlg.open) return;
+    resetScratchArt();
+    dlg.showModal();
+  }
+
+  function scratchRadius() {
+    const el = $("#scratchSize");
+    return Math.max(4, Number(el && el.value) || 26);
+  }
+
+  function scratchPoint(e) {
+    const cv = $("#scratchCoat");
+    const r = cv.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (cv.width / Math.max(1, r.width)),
+      y: (e.clientY - r.top) * (cv.height / Math.max(1, r.height)),
+    };
+  }
+
+  function scratchDab(ctx, x, y, r) {
+    const g = ctx.createRadialGradient(x, y, r * 0.62, x, y, r);
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(0.84, "rgba(0,0,0,0.96)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const a = rand(0, Math.PI * 2), d = r * rand(0.78, 1.12);
+      ctx.globalAlpha = rand(0.25, 0.75);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.max(0.6, r * rand(0.06, 0.16)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function scratchEraseSegment(from, to) {
+    const cv = $("#scratchCoat");
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    const r = scratchRadius();
+    const dist = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(1.5, r * 0.32)));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      scratchDab(ctx, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, r * rand(0.94, 1.06));
+    }
+    ctx.restore();
+  }
+
+  function saveScratchArt() {
+    const rainbow = $("#scratchRainbow"), coat = $("#scratchCoat");
+    if (!rainbow || !coat) return;
+    const out = document.createElement("canvas");
+    out.width = SCRATCH_W;
+    out.height = SCRATCH_H;
+    const c = out.getContext("2d");
+    c.drawImage(rainbow, 0, 0);
+    c.drawImage(coat, 0, 0);
+    download(out, "jraw-rainbow-scratch.png");
+    toast("Rainbow scratch art saved");
+  }
+
+  function initScratchArt() {
+    if (scratchBound) return;
+    scratchBound = true;
+    const dlg = $("#dlgScratchArt");
+    if (!dlg) return;
+
+    document.addEventListener("keydown", handleScratchKeys, true);
+
+    const coat = $("#scratchCoat");
+    coat.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      scratchDrawing = true;
+      scratchLast = scratchPoint(e);
+      try { coat.setPointerCapture(e.pointerId); } catch (err) {}
+      scratchEraseSegment(scratchLast, scratchLast);
+    });
+    coat.addEventListener("pointermove", (e) => {
+      if (!scratchDrawing) return;
+      const p = scratchPoint(e);
+      scratchEraseSegment(scratchLast, p);
+      scratchLast = p;
+    });
+    const end = (e) => {
+      if (!scratchDrawing) return;
+      scratchDrawing = false;
+      scratchLast = null;
+      try {
+        if (e && coat.hasPointerCapture && coat.hasPointerCapture(e.pointerId)) {
+          coat.releasePointerCapture(e.pointerId);
+        }
+      } catch (err) {}
+    };
+    coat.addEventListener("pointerup", end);
+    coat.addEventListener("pointercancel", end);
+    coat.addEventListener("lostpointercapture", () => { scratchDrawing = false; scratchLast = null; });
+    coat.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    $("#scratchClose").addEventListener("click", () => dlg.close());
+    $("#scratchCloseX").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => {
+      scratchDrawing = false;
+      scratchLast = null;
+      scratchPressed = [];
+      scratchArmed = false;
+    });
+    $("#scratchReset").addEventListener("click", resetScratchArt);
+    $("#scratchSave").addEventListener("click", saveScratchArt);
+    const size = $("#scratchSize");
+    if (size) size.addEventListener("input", () => {
+      const val = $("#scratchSizeVal");
+      if (val) val.textContent = size.value;
+    });
+  }
+  initScratchArt();
+
   /* ── identity: session first (sign-in at jen-on.top), else local artist id ── */
   function identity() {
     let user = localStorage.getItem("jraw.user");
@@ -2575,7 +3084,7 @@
   }
 
   /* test hook (also used by automated checks) */
-  window.Jraw = { encodeGif, brush: { paintCustomBrush, paintBrushPreview, sanitizeBrush, EFFECT_TYPES } };
+  window.Jraw = { encodeGif, brush: { paintCustomBrush, paintBrushPreview, sanitizeBrush, EFFECT_TYPES }, scratch: { open: openScratchArt, reset: resetScratchArt } };
 
   /* ── boot ── */
   init(512, 512);

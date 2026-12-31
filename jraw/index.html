@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jraw — draw for your book</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%238fb8f0'/><circle cx='9' cy='9' r='4' fill='%23e8998d'/><circle cx='16' cy='15' r='5' fill='%23f7d488' opacity='.85'/></svg>">
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
@@ -272,8 +272,37 @@
   </div>
 </dialog>
 
+<!-- Hidden rainbow scratch art easter egg -->
+<dialog id="dlgScratchArt" class="scratch-dialog" aria-labelledby="scratchTitle">
+  <div class="scratch-shell">
+    <header class="scratch-head">
+      <div>
+        <h3 id="scratchTitle">🌈 Rainbow Scratch Art</h3>
+        <p class="hint">Drag across the dark card to scratch away the night and reveal the rainbow hiding underneath.</p>
+      </div>
+      <button class="btn ghost sm" id="scratchCloseX" type="button" title="Close">✕</button>
+    </header>
+    <div class="scratch-tools">
+      <label class="scratch-width">Scratch size
+        <input type="range" id="scratchSize" min="8" max="64" step="2" value="26">
+        <b id="scratchSizeVal">26</b>
+      </label>
+      <div class="scratch-actions">
+        <button class="btn ghost sm" id="scratchReset" type="button" title="Make a fresh rainbow card">🔄 New rainbow</button>
+        <button class="btn ghost sm" id="scratchSave" type="button" title="Download your scratch art as PNG">⬇ Save PNG</button>
+        <button class="btn primary sm" id="scratchClose" type="button">Done</button>
+      </div>
+    </div>
+    <div class="scratch-pad" id="scratchPad">
+      <canvas id="scratchRainbow" width="960" height="600" aria-hidden="true"></canvas>
+      <canvas id="scratchCoat" width="960" height="600" aria-label="Rainbow scratch art — drag to scratch"></canvas>
+    </div>
+    <p class="scratch-foot" id="scratchStatus">Scratch slowly for crisp colour, or go wild — there is no wrong way.</p>
+  </div>
+</dialog>
+
 <div id="toastHost" class="toast-host"></div>
 
-<script src="jraw.js?v=4"></script>
+<script src="jraw.js?v=5"></script>
 </body>
 </html>

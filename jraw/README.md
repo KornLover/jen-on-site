@@ -107,6 +107,16 @@ Stickers are validated server-side as exactly 512×512 **with transparency**
 whitelists are enforced for every directory; stored filenames are random.
 A generated `.htaccess` inside each uploads folder disables PHP execution.
 
+## Hidden easter egg
+
+On the main drawing screen, enter the classic sequence
+`↑ ↑ ↓ ↓ ← → ← → b a` and then press **Enter** or **Space** to open a
+digital rainbow scratch-art card. Each card gets a freshly randomized
+rainbow gradient (linear, radial, or conic), glowing colour blobs,
+wavy foil ribbons, spiral swirls, loop rings, glitter sparkles, and a
+scratchable dark coating. Drag to scratch, adjust scratch size, roll a
+new rainbow, or save the result as a PNG.
+
 ## License
 
 GPLv3 — see `LICENSE`.

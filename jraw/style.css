@@ -271,6 +271,35 @@ dialog::backdrop { background: rgba(36,48,68,.35); }
 .brush-card-actions .danger:hover, .brush-card-actions .danger.arm { background: #fdece8; color: #b14534; }
 .brush-gallery-empty { grid-column: 1 / -1; text-align: center; color: var(--ink-soft); font-size: 12.5px; padding: 26px 10px; border: 1px dashed var(--pane-border); border-radius: 10px; }
 
+
+/* rainbow scratch art easter egg */
+.scratch-dialog {
+  width: min(940px, 94vw); max-height: 93vh; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.scratch-dialog:not([open]) { display: none; }
+.scratch-shell {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 15px 18px 14px; overflow-y: auto; min-height: 0;
+}
+.scratch-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.scratch-head h3 { font-size: 17px; color: var(--ink); }
+.scratch-head .hint { font-size: 12px; color: var(--ink-soft); margin-top: 3px; line-height: 1.4; }
+.scratch-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.scratch-width { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-soft); }
+.scratch-width input[type="range"] { width: 126px; accent-color: var(--accent); }
+.scratch-width b { color: var(--ink); min-width: 22px; text-align: right; font-weight: 600; }
+.scratch-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scratch-pad {
+  position: relative; width: min(100%, calc(62vh * 1.6)); margin: 0 auto;
+  aspect-ratio: 8 / 5; border-radius: 12px; overflow: hidden; background: #15141f;
+  box-shadow: 0 8px 26px rgba(36,48,68,.22), inset 0 0 0 1px rgba(255,255,255,.08);
+}
+.scratch-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#scratchRainbow { pointer-events: none; }
+#scratchCoat { touch-action: none; cursor: crosshair; }
+.scratch-foot { margin: 0; text-align: center; font-size: 11.5px; color: var(--ink-soft); }
+
 /* toasts */
 .toast-host { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 99; }
 .toast { background: var(--ink); color: #fff; border-radius: var(--radius-sm); padding: 9px 18px; font-size: 13px; box-shadow: var(--shadow); animation: t-in .2s ease-out; }
