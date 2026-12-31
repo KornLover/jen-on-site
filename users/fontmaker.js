@@ -504,7 +504,7 @@
     }
   }
 
-  els.rcBtn.addEventListener("click", copyCurrentRocketCss);
+  if (els.rcBtn) els.rcBtn.addEventListener("click", copyCurrentRocketCss);
 
   els.save.addEventListener("click", function () {
     if (!who.signedIn) {

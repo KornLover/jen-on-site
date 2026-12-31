@@ -1,23 +1,119 @@
 <!DOCTYPE html>
 <html lang="en-US">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width" />
-  <title>Chat — jen-on.top</title>
-  <link rel="stylesheet" href="/users/main.css" />
-  <link rel="stylesheet" href="/palettes/jen-on-main.css">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Chat — jen-on.top</title>
+    <link rel="stylesheet" href="/users/main.css" />
+    <link rel="stylesheet" href="/palettes/jen-on-main.css" />
+    <link rel="stylesheet" href="/users/chat.css?v=1" />
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
-         crossorigin="anonymous"></script>
+       crossorigin="anonymous"></script>
     <script src="/users/handwriting.js?v=2"></script>
   </head>
-<body>
-  <!-- ?layout=embedded = RocketChat's own embed mode: hides its outer chrome -->
-  <iframe
-    class="chat-frame"
-    src="https://chat.jen-on.top/channel/general?layout=embedded"
-    title="Jen-On chatroom"
-    loading="lazy"
-    allow="fullscreen"
-  ></iframe>
-</body>
+  <body class="chat-page">
+    <div class="page-title">Jen-On Top!</div>
+    <h1>Chat</h1>
+    <nav class="nav-bar">
+      <a class="nav-bar__link" href="/users/posts.html">Posts</a>
+      <a class="nav-bar__link" href="/users/archive.html">Archive</a>
+      <a class="nav-bar__link" href="/users/home.html">Home</a>
+      <a class="nav-bar__link" href="/users/chat.html">Chat &larr;</a>
+      <a class="nav-bar__link" href="/scribevg/">Write</a>
+      <a class="nav-bar__link" href="/jraw/">Draw</a>
+    </nav>
+    <hr>
+
+    <main class="chat-shell" id="chatShell" aria-label="Jen-On chat">
+      <aside class="chat-side" aria-label="Channels and people">
+        <div class="chat-side__brand">
+          <span class="chat-brand__dot" id="chatBrandDot" aria-hidden="true"></span>
+          <div class="chat-brand__text">
+            <strong>Jen-On Chat</strong>
+            <span class="chat-conn" id="chatConn" role="status">Connecting…</span>
+          </div>
+        </div>
+
+        <section class="chat-side__section chat-side__section--rooms" aria-labelledby="chatRoomsLabel">
+          <div class="chat-side__head">
+            <span class="chat-side__label" id="chatRoomsLabel">Channels</span>
+            <button class="chat-add-room" id="chatAddRoom" type="button" title="New channel" aria-label="New channel">＋</button>
+          </div>
+          <div class="chat-rooms" id="chatRooms" role="listbox" aria-label="Channels"></div>
+        </section>
+
+        <section class="chat-side__section chat-side__section--online" aria-labelledby="chatOnlineLabel">
+          <div class="chat-side__head">
+            <span class="chat-side__label" id="chatOnlineLabel">Online</span>
+            <span class="chat-online-count" id="chatOnlineCount">0</span>
+          </div>
+          <div class="chat-online" id="chatOnline"></div>
+        </section>
+
+        <div class="chat-me" id="chatMe">
+          <span class="chat-avatar chat-avatar--me" id="chatMeAvatar" aria-hidden="true">?</span>
+          <div class="chat-me__text">
+            <strong id="chatMeName">Loading…</strong>
+            <span>Signed in</span>
+          </div>
+          <a class="chat-home-link" href="/users/home.html" title="Back to home" aria-label="Back to home">⌂</a>
+        </div>
+      </aside>
+
+      <section class="chat-main" aria-label="Chat room">
+        <header class="chat-head">
+          <div class="chat-head__title">
+            <span class="chat-hash" aria-hidden="true">#</span>
+            <div>
+              <h2 id="chatRoomTitle">general</h2>
+              <p id="chatRoomMeta">Loading messages…</p>
+            </div>
+          </div>
+          <button class="chat-jump" id="chatScrollBottom" type="button" title="Jump to latest messages" aria-label="Jump to latest messages" hidden>↓ Latest</button>
+        </header>
+
+        <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions" tabindex="0">
+          <div class="chat-state" id="chatState">Loading chat…</div>
+        </div>
+
+        <button class="chat-new-pill" id="chatNewPill" type="button" hidden>↓ New messages</button>
+        <div class="chat-error" id="chatError" role="alert" hidden></div>
+
+        <form class="chat-composer" id="chatComposer" autocomplete="off">
+          <label class="visually-hidden" for="chatInput">Message</label>
+          <textarea id="chatInput" rows="1" maxlength="2000" placeholder="Message #general" spellcheck="true"></textarea>
+          <div class="chat-composer__side">
+            <span class="chat-counter" id="chatCounter" aria-hidden="true"></span>
+            <button class="chat-send" id="chatSend" type="submit" disabled>
+              <span>Send</span><span aria-hidden="true">➤</span>
+            </button>
+          </div>
+        </form>
+        <div class="chat-hint">
+          <span>Enter to send · Shift+Enter for a new line</span>
+          <span id="chatRoomInfo"></span>
+        </div>
+      </section>
+    </main>
+
+    <dialog class="chat-dialog" id="chatRoomDialog" aria-labelledby="chatRoomDialogTitle">
+      <form id="chatRoomForm" novalidate>
+        <h3 id="chatRoomDialogTitle">Create a channel</h3>
+        <p class="chat-dialog__sub">Public channel names use 2–24 lowercase letters, numbers, <code>_</code> or <code>-</code>.</p>
+        <label for="chatRoomName">Channel name</label>
+        <div class="chat-room-input">
+          <span aria-hidden="true">#</span>
+          <input id="chatRoomName" name="name" type="text" maxlength="24" autocomplete="off" placeholder="art-corner" required />
+        </div>
+        <p class="chat-dialog__err" id="chatRoomError" role="alert" hidden></p>
+        <div class="chat-dialog__actions">
+          <button class="chat-btn" id="chatRoomCancel" type="button">Cancel</button>
+          <button class="chat-btn chat-btn--primary" id="chatRoomCreate" type="submit">Create channel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <noscript>Chat needs JavaScript enabled.</noscript>
+    <script src="/users/chat.js?v=1"></script>
+  </body>
 </html>
