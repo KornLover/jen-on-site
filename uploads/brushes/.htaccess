@@ -1,0 +1,11 @@
+# Guard for shared Jraw brush JSON (inherited by user buckets).
+# No listings, no script execution, no dotfile leaks.
+Options -Indexes -ExecCGI
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(php\d*|phtml|phar|cgi|pl|py|rb|sh|bash)$">
+  Require all denied
+</FilesMatch>

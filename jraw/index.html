@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Jraw — draw for your book</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%238fb8f0'/><circle cx='9' cy='9' r='4' fill='%23e8998d'/><circle cx='16' cy='15' r='5' fill='%23f7d488' opacity='.85'/></svg>">
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
@@ -53,6 +53,16 @@
           <button class="tool" data-tool="bloom" title="Wildflower — painted stems and blossoms (uses selected color)">🌼</button>
           <button class="tool" data-tool="stucco" title="Stucco — static grain + fuzz for rough plaster texture (uses selected color)">🧱</button>
         </div>
+
+        <div class="brush-actions">
+          <button class="btn primary sm" id="btnBrushMaker" type="button" title="Create a custom brush with stackable effects">🧪 Create brush</button>
+          <button class="btn ghost sm" id="btnBrushGallery" type="button" title="Browse and publish community brushes">🌍 Community brushes</button>
+        </div>
+        <div class="custom-head">
+          <h3>My brushes</h3><span id="customCount">0</span>
+        </div>
+        <div class="tool-grid custom-grid" id="customToolGrid"></div>
+        <p class="hint custom-empty" id="customEmpty">No custom brushes yet — create one or grab one from the community.</p>
 
         <label class="prop"><span>Size <b id="vSize">18</b></span>
           <input type="range" id="pSize" min="1" max="200" value="18"></label>
@@ -188,8 +198,82 @@
   </div>
 </dialog>
 
+<!-- Custom brush maker -->
+<dialog id="dlgBrushMaker">
+  <div class="dlg dlg--studio">
+    <header class="studio-head">
+      <div>
+        <h3 id="brushMakerTitle">Create a brush</h3>
+        <p class="hint">Stack effects to build a brush. Every effect uses your selected color.</p>
+      </div>
+      <button class="btn ghost sm" id="brushMakerClose" type="button" title="Close">✕</button>
+    </header>
+    <div class="studio-grid">
+      <section class="studio-left">
+        <canvas id="brushPreview" width="360" height="190" aria-label="Brush preview"></canvas>
+        <label>Brush name
+          <input type="text" id="brushName" maxlength="40" placeholder="e.g. Mossy fuzz" autocomplete="off">
+        </label>
+        <label>Description <span class="opt">optional</span>
+          <textarea id="brushDesc" maxlength="160" rows="2" placeholder="What does it feel like?"></textarea>
+        </label>
+        <div class="studio-row">
+          <label><span>Size <b id="vBrushSizeMul">2.4</b>×</span>
+            <input type="range" id="brushSizeMul" min="0.5" max="6" step="0.1" value="2.4"></label>
+          <label><span>Spacing <b id="vBrushSpacing">2.4</b>×</span>
+            <input type="range" id="brushSpacing" min="0.4" max="8" step="0.1" value="2.4"></label>
+          <label class="full"><span>Core dab <b id="vBrushCore">35</b>%</span>
+            <input type="range" id="brushCore" min="0" max="100" step="1" value="35"></label>
+        </div>
+        <div class="studio-actions">
+          <button class="btn ghost sm" id="brushSurprise" type="button" title="Roll a random effect stack">🎲 Surprise me</button>
+          <button class="btn ghost sm" id="brushSave" type="button" title="Save to My brushes and select it">💾 Save</button>
+          <button class="btn primary sm" id="brushPublish" type="button" title="Share with everyone on the site">🌍 Publish</button>
+        </div>
+        <p class="result" id="brushStatus"></p>
+        <p class="hint" id="brushAuthHint"></p>
+      </section>
+      <section class="studio-right">
+        <div class="stack-head">
+          <h4>Effect stack</h4>
+          <span class="hint">Painted top to bottom · up to 8 layers</span>
+        </div>
+        <div id="brushEffects" class="effect-list"></div>
+        <div class="effect-add" id="effectAdd"></div>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+<!-- Community brushes -->
+<dialog id="dlgBrushGallery">
+  <div class="dlg dlg--gallery">
+    <header class="studio-head">
+      <div>
+        <h3>🌍 Brushes</h3>
+        <p class="hint">Use a community brush, tweak a copy, or publish your own stack.</p>
+      </div>
+      <button class="btn ghost sm" id="brushGalleryCloseX" type="button" title="Close">✕</button>
+    </header>
+    <div class="lib-tabs gallery-tabs">
+      <button class="tab on" type="button" data-brush-tab="local">My brushes</button>
+      <button class="tab" type="button" data-brush-tab="community">Community</button>
+    </div>
+    <div class="gallery-bar">
+      <input type="search" id="brushSearch" placeholder="Search brushes or authors…" maxlength="60" autocomplete="off">
+      <button class="btn ghost sm" id="brushRefresh" type="button">↻ Refresh</button>
+    </div>
+    <p class="hint" id="brushGalleryStatus">My saved brushes live in this browser.</p>
+    <div class="brush-gallery" id="brushGalleryGrid"></div>
+    <div class="dlg__actions">
+      <button class="btn ghost sm" id="brushGalleryNew" type="button">＋ New brush</button>
+      <button class="btn ghost" id="brushGalleryClose" type="button">Close</button>
+    </div>
+  </div>
+</dialog>
+
 <div id="toastHost" class="toast-host"></div>
 
-<script src="jraw.js?v=3"></script>
+<script src="jraw.js?v=4"></script>
 </body>
 </html>

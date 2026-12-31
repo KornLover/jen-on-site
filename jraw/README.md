@@ -10,6 +10,13 @@ stamped from the pointer upward, plus a stucco brush that layers a fuzzy
 plaster base with static grain and embossed bumps. All code is original — nothing is copied from Krita or any
 other project.
 
+It also has a **custom brush maker**: stack up to 8 procedural effects
+(random fuzz clouds, broadcast static speckles, lined static / hatching,
+embossed grit, and curved swoops), tweak the size, spacing, core dab and
+tone of each layer, preview live, and save brushes in the browser. Signed-in
+site users can publish brushes to the shared **Community** shelf and anyone
+can browse, search, use, copy, edit, or unshare their own contributions.
+
 ## Run
 
 Serve the folder with PHP (only needed for uploads/library):
@@ -54,6 +61,33 @@ that posts the flattened PNG to the parent:
 ```js
 window.parent.postMessage({ type: 'jraw:png', dataUrl: 'data:image/png;…' }, '*')
 ```
+
+## Custom brushes & community shelf
+
+- **🧪 Create brush** opens the brush maker in the left tools pane.
+- Brushes are portable JSON: a name/description, `sizeMul`, `spacingMul`,
+  `core` (0–100%), and an ordered `effects` stack (max 8). Effect types:
+  `fuzz`, `static`, `lines`, `grit`, `swoops`. Every effect paints with the
+  currently selected colour plus derived light/dark tones.
+- Saved brushes live in `localStorage` under `jraw.customBrushes.v1` and
+  appear as selectable tools under **My brushes**.
+- **🌍 Community brushes** lists local brushes and the shared shelf.
+  Publishing requires a signed-in site account (`jen_session` cookie);
+  brushes are stored as JSON at `uploads/brushes/<username>:<uid>/<random>.json`
+  (inside `jen-on-site` this resolves to the site's central `/uploads/brushes`;
+  standalone Jraw uses `jraw/uploads/brushes`).
+- `brushes.php` re-validates and clamps every field on both upload and read,
+  authenticates only via the site's `/api/me` session check, uses random
+  stored filenames, and disables PHP execution in the uploads guard.
+
+### Brush API (`brushes.php`)
+
+- `GET brushes.php?action=whoami` — `{signedIn, user, uid}`.
+- `GET brushes.php?action=list` — shared brushes (`id`, `name`, `author`,
+  `created`, `own`, sanitized `brush`) plus signed-in state.
+- `POST brushes.php` — JSON `{brush:{...}}`; requires a signed-in session.
+- `POST brushes.php?action=delete` — JSON `{id:"bucket/file.json"}`; removes
+  only the signed-in user's own shared brush.
 
 ## Upload API
 

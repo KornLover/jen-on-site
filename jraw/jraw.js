@@ -98,9 +98,13 @@
   $("#toolGrid").addEventListener("click", (e) => {
     const b = e.target.closest(".tool");
     if (!b) return;
-    settings.tool = b.dataset.tool;
-    document.querySelectorAll("#toolGrid .tool").forEach(t => t.classList.toggle("on", t === b));
+    selectTool(b.dataset.tool);
   });
+  function selectTool(tool) {
+    settings.tool = tool;
+    document.querySelectorAll("#toolGrid .tool").forEach(t => t.classList.toggle("on", t.dataset.tool === tool));
+    document.querySelectorAll("#customToolGrid .tool").forEach(t => t.classList.toggle("on", "custom:" + (t.dataset.customId || "") === tool));
+  }
   function pushRecent(c) {
     const i = recents.indexOf(c);
     if (i > -1) recents.splice(i, 1);
@@ -133,6 +137,21 @@
     bloom:   { hard: 0,   alphaMul: 1.0,  sizeMul: 3.0, custom: "bloom", spaceMul: 4.5 },
     stucco:  { hard: 0,   alphaMul: 1.0,  sizeMul: 2.4, custom: "stucco", spaceMul: 2.2 },
   };
+
+  function brushCfg(tool) {
+    if (typeof tool === "string" && tool.startsWith("custom:")) {
+      const id = tool.slice(7);
+      const entry = localBrushes.find(e => e.id === id);
+      if (entry) {
+        return {
+          hard: 0, alphaMul: 1, sizeMul: entry.def.sizeMul,
+          custom: "user", spaceMul: entry.def.spacingMul, def: entry.def,
+        };
+      }
+      return BRUSH.pen;
+    }
+    return BRUSH[tool] || BRUSH.pen;
+  }
 
   let stroke = null;
 
@@ -610,6 +629,263 @@
     ctx.globalAlpha = 1;
   }
 
+  /* ── stackable custom brush engine ──
+     A custom brush is a small JSON definition with a base core dab and
+     an ordered stack of procedural effects (fuzz, static, lined static,
+     grit, swoops). Each effect draws around the stamp point using the
+     selected colour plus derived light/dark tones. Stacks are limited
+     and sanitized on both the client and server before use. */
+  const MAX_EFFECTS = 8;
+  const MAX_LOCAL_BRUSHES = 80;
+  const TONE_OPTIONS = [
+    ["mixed", "Mixed"],
+    ["color", "Selected color"],
+    ["light", "Light tint"],
+    ["dark", "Dark shade"],
+  ];
+
+  const EFFECT_TYPES = {
+    fuzz: {
+      label: "Fuzz", icon: "☁", blurb: "Soft random clouds",
+      defaults: { type: "fuzz", enabled: true, density: 24, size: 34, spread: 85, opacity: 55, tone: "mixed" },
+      fields: [
+        { key: "density", label: "Puffs", min: 2, max: 60, step: 1, unit: "" },
+        { key: "size", label: "Puff size", min: 5, max: 80, step: 1, unit: "%" },
+        { key: "spread", label: "Spread", min: 20, max: 130, step: 1, unit: "%" },
+        { key: "opacity", label: "Opacity", min: 5, max: 100, step: 1, unit: "%" },
+        { key: "tone", label: "Tone", type: "select", options: TONE_OPTIONS },
+      ],
+    },
+    static: {
+      label: "Static", icon: "✦", blurb: "Broadcast pinpoint speckles",
+      defaults: { type: "static", enabled: true, density: 55, size: 3, spread: 92, opacity: 65, tone: "mixed" },
+      fields: [
+        { key: "density", label: "Speckles", min: 5, max: 160, step: 1, unit: "" },
+        { key: "size", label: "Dot size", min: 1, max: 12, step: 1, unit: "%" },
+        { key: "spread", label: "Spread", min: 20, max: 130, step: 5, unit: "%" },
+        { key: "opacity", label: "Opacity", min: 5, max: 100, step: 5, unit: "%" },
+        { key: "tone", label: "Tone", type: "select", options: TONE_OPTIONS },
+      ],
+    },
+    lines: {
+      label: "Lined static", icon: "≡", blurb: "Parallel scratched hatching",
+      defaults: { type: "lines", enabled: true, density: 14, angle: 0, length: 80, width: 4, jitter: 12, spread: 90, opacity: 58, tone: "mixed" },
+      fields: [
+        { key: "density", label: "Lines", min: 2, max: 50, step: 1, unit: "" },
+        { key: "angle", label: "Angle", min: 0, max: 180, step: 5, unit: "°" },
+        { key: "length", label: "Length", min: 20, max: 140, step: 5, unit: "%" },
+        { key: "width", label: "Width", min: 1, max: 15, step: 1, unit: "%" },
+        { key: "jitter", label: "Angle jitter", min: 0, max: 100, step: 5, unit: "%" },
+        { key: "spread", label: "Spread", min: 20, max: 130, step: 5, unit: "%" },
+        { key: "opacity", label: "Opacity", min: 5, max: 100, step: 5, unit: "%" },
+        { key: "tone", label: "Tone", type: "select", options: TONE_OPTIONS },
+      ],
+    },
+    grit: {
+      label: "Embossed grit", icon: "⬢", blurb: "Bumpy light-and-shadow grains",
+      defaults: { type: "grit", enabled: true, density: 28, size: 6, spread: 85, opacity: 68, tone: "mixed" },
+      fields: [
+        { key: "density", label: "Grains", min: 4, max: 80, step: 1, unit: "" },
+        { key: "size", label: "Grain size", min: 2, max: 16, step: 1, unit: "%" },
+        { key: "spread", label: "Spread", min: 20, max: 130, step: 5, unit: "%" },
+        { key: "opacity", label: "Opacity", min: 5, max: 100, step: 5, unit: "%" },
+        { key: "tone", label: "Tone", type: "select", options: TONE_OPTIONS },
+      ],
+    },
+    swoops: {
+      label: "Swoops", icon: "〰", blurb: "Curved painterly hair strokes",
+      defaults: { type: "swoops", enabled: true, density: 8, length: 85, width: 4, spread: 78, curl: 45, opacity: 72, tone: "mixed" },
+      fields: [
+        { key: "density", label: "Strokes", min: 2, max: 30, step: 1, unit: "" },
+        { key: "length", label: "Length", min: 20, max: 140, step: 5, unit: "%" },
+        { key: "width", label: "Width", min: 1, max: 16, step: 1, unit: "%" },
+        { key: "spread", label: "Spread", min: 20, max: 130, step: 5, unit: "%" },
+        { key: "curl", label: "Curl", min: 0, max: 100, step: 5, unit: "%" },
+        { key: "opacity", label: "Opacity", min: 5, max: 100, step: 5, unit: "%" },
+        { key: "tone", label: "Tone", type: "select", options: TONE_OPTIONS },
+      ],
+    },
+  };
+
+  function clampNum(v, min, max, fallback) {
+    const n = Number(v);
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function effectTone(color, mode) {
+    if (mode === "color") return color;
+    if (mode === "light") return mixHex(color, "#ffffff", 0.58);
+    if (mode === "dark") return mixHex(color, "#1b1524", 0.5);
+    const k = Math.random();
+    if (k < 0.42) return color;
+    if (k < 0.76) return mixHex(color, "#ffffff", 0.58);
+    return mixHex(color, "#1b1524", 0.5);
+  }
+
+  function paintSoftBlob(ctx, bx, by, br, color, alpha, hardness) {
+    if (br < 0.35 || alpha <= 0) return;
+    if (hardness >= 0.985) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+    const inner = br * Math.max(0, Math.min(0.95, hardness * 0.85));
+    const g = ctx.createRadialGradient(bx, by, inner, bx, by, br);
+    g.addColorStop(0, rgbaHex(color, 1));
+    g.addColorStop(1, rgbaHex(color, 0));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function paintFuzzEffect(ctx, x, y, r, color, alpha, eff) {
+    const count = Math.max(1, Math.round(eff.density));
+    const spread = r * eff.spread / 100;
+    const op = alpha * eff.opacity / 100;
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * spread;
+      const bx = x + Math.cos(a) * d;
+      const by = y + Math.sin(a) * d;
+      const br = Math.max(0.7, r * (eff.size / 100) * rand(0.45, 1.15) * (1 - 0.35 * (spread ? d / spread : 0)));
+      paintSoftBlob(ctx, bx, by, br, effectTone(color, eff.tone), op * rand(0.35, 0.85), 0.05);
+    }
+  }
+
+  function paintStaticEffect(ctx, x, y, r, color, alpha, eff) {
+    const count = Math.max(1, Math.round(eff.density));
+    const spread = r * eff.spread / 100;
+    const op = alpha * eff.opacity / 100;
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * spread;
+      const sx = x + Math.cos(a) * d;
+      const sy = y + Math.sin(a) * d;
+      const sr = Math.max(0.3, r * (eff.size / 100) * rand(0.55, 1.35));
+      ctx.globalAlpha = op * rand(0.4, 1);
+      ctx.fillStyle = effectTone(color, eff.tone);
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function paintLinesEffect(ctx, x, y, r, color, alpha, eff) {
+    const count = Math.max(1, Math.round(eff.density));
+    const spread = r * eff.spread / 100;
+    const baseAngle = (eff.angle * Math.PI) / 180;
+    const jitter = (eff.jitter / 100) * Math.PI * 0.22;
+    const op = alpha * eff.opacity / 100;
+    for (let i = 0; i < count; i++) {
+      const f = count === 1 ? 0 : (i / (count - 1) - 0.5) * 2;
+      const off = f * spread + rand(-0.08, 0.08) * spread;
+      const ang = baseAngle + rand(-jitter, jitter);
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const nx = -dy, ny = dx;
+      const cx = x + nx * off, cy = y + ny * off;
+      const half = Math.max(1, r * (eff.length / 100) * rand(0.35, 0.95));
+      const slide = rand(-0.35, 0.35) * r;
+      ctx.strokeStyle = effectTone(color, eff.tone);
+      ctx.lineWidth = Math.max(0.4, r * (eff.width / 100) * rand(0.55, 1.25));
+      ctx.lineCap = "round";
+      ctx.globalAlpha = op * rand(0.35, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * (slide - half), cy + dy * (slide - half));
+      ctx.lineTo(cx + dx * (slide + half), cy + dy * (slide + half));
+      ctx.stroke();
+    }
+  }
+
+  function paintGritEffect(ctx, x, y, r, color, alpha, eff) {
+    const count = Math.max(1, Math.round(eff.density));
+    const spread = r * eff.spread / 100;
+    const op = alpha * eff.opacity / 100;
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const d = Math.sqrt(Math.random()) * spread;
+      const bx = x + Math.cos(a) * d;
+      const by = y + Math.sin(a) * d;
+      const br = Math.max(0.4, r * (eff.size / 100) * rand(0.55, 1.25));
+      const base = effectTone(color, eff.tone);
+      const lit = mixHex(base, "#ffffff", 0.48);
+      const dark = mixHex(base, "#121019", 0.6);
+      const rot = rand(0, Math.PI * 2);
+      ctx.fillStyle = dark;
+      ctx.globalAlpha = op * rand(0.35, 0.6);
+      ctx.beginPath();
+      ctx.ellipse(bx + br * 0.3, by + br * 0.4, br, br * rand(0.55, 0.9), rot, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lit;
+      ctx.globalAlpha = op * rand(0.45, 0.8);
+      ctx.beginPath();
+      ctx.ellipse(bx - br * 0.12, by - br * 0.16, br * 0.78, br * rand(0.45, 0.8), rot, 0, Math.PI * 2);
+      ctx.fill();
+      if (i % 4 === 0) {
+        ctx.fillStyle = dark;
+        ctx.globalAlpha = op * 0.55;
+        ctx.beginPath();
+        ctx.arc(bx + rand(-br, br), by + rand(-br, br), Math.max(0.3, br * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function paintSwoopsEffect(ctx, x, y, r, color, alpha, eff) {
+    const count = Math.max(1, Math.round(eff.density));
+    const spread = r * eff.spread / 100;
+    const op = alpha * eff.opacity / 100;
+    for (let i = 0; i < count; i++) {
+      const dir = rand(0, Math.PI * 2);
+      const len = Math.max(1.5, r * (eff.length / 100) * rand(0.55, 1.05));
+      const along = rand(-0.4, 0.4) * r;
+      const off = rand(-0.55, 0.55) * spread;
+      const dx = Math.cos(dir), dy = Math.sin(dir);
+      const nx = -dy, ny = dx;
+      const mx = x + dx * along + nx * off;
+      const my = y + dy * along + ny * off;
+      const x0 = mx - dx * len * 0.5, y0 = my - dy * len * 0.5;
+      const x1 = mx + dx * len * 0.5, y1 = my + dy * len * 0.5;
+      const bow = (eff.curl / 100) * len * rand(-0.55, 0.55);
+      const cx = mx + nx * bow, cy = my + ny * bow;
+      ctx.strokeStyle = effectTone(color, eff.tone);
+      ctx.globalAlpha = op * rand(0.45, 0.95);
+      ctx.lineWidth = Math.max(0.4, r * (eff.width / 100) * rand(0.5, 1.2));
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+    }
+  }
+
+  const EFFECT_PAINTERS = {
+    fuzz: paintFuzzEffect,
+    static: paintStaticEffect,
+    lines: paintLinesEffect,
+    grit: paintGritEffect,
+    swoops: paintSwoopsEffect,
+  };
+
+  function paintCustomBrush(ctx, x, y, r, color, alpha, hardness, erase, def) {
+    if (!def || r <= 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
+    const core = clampNum(def.core, 0, 100, 35) / 100;
+    if (core > 0.001) {
+      paintSoftBlob(ctx, x, y, Math.max(0.5, r * 0.82), color, alpha * core, hardness);
+    }
+    for (const eff of def.effects || []) {
+      if (!eff || eff.enabled === false) continue;
+      const painter = EFFECT_PAINTERS[eff.type];
+      if (!painter) continue;
+      ctx.save();
+      painter(ctx, x, y, r, color, alpha, eff);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function paintStamp(ctx, x, y, r, color, alpha, hardness, erase, cfg) {
     if (cfg && cfg.custom) {
       ctx.save();
@@ -618,6 +894,7 @@
       else if (cfg.custom === "fern") paintFern(ctx, x, y, r, alpha);
       else if (cfg.custom === "bloom") paintBloom(ctx, x, y, r, alpha, color);
       else if (cfg.custom === "stucco") paintStucco(ctx, x, y, r, alpha, color);
+      else if (cfg.custom === "user") paintCustomBrush(ctx, x, y, r, color, alpha, hardness, erase, cfg.def);
       ctx.restore();
       return;
     }
@@ -674,7 +951,7 @@
 
     const l = layer();
     pushUndo();
-    const cfg = BRUSH[settings.tool];
+    const cfg = brushCfg(settings.tool);
     stroke = {
       l, cfg, erase: settings.tool === "eraser",
       last: p, carry: 0, pressure: realPressure(e) ?? 1,
@@ -715,7 +992,8 @@
   });
 
   function effectiveRadius(pressure) {
-    return Math.max(0.5, settings.size * BRUSH[settings.tool].sizeMul * (0.35 + 0.65 * pressure) / 2);
+    const cfg = brushCfg(settings.tool);
+    return Math.max(0.5, settings.size * cfg.sizeMul * (0.35 + 0.65 * pressure) / 2);
   }
   function hardnessOf(cfg) {
     return Math.max(settings.tool === "soft" ? 0.05 : 0, Math.min(1, 1 - cfg.hard - (1 - cfg.hard) * settings.softness));
@@ -966,6 +1244,920 @@
     return ($("#uploadName").value || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+$/g, "");
   }
 
+  /* ── custom brushes: local collection, maker & community gallery ── */
+  const LOCAL_BRUSH_KEY = "jraw.customBrushes.v1";
+  let localBrushes = [];
+  let communityBrushes = [];
+  let communityBrushesLoaded = false;
+  let communityLoading = false;
+  let communityError = "";
+  let galleryTab = "local";
+  let galleryQuery = "";
+  let brushDraft = null;
+  let brushEditingId = null;
+  let brushPreviewQueued = false;
+  let siteIdentity = { checked: false, signedIn: false, user: "", uid: "" };
+  let brushPreviewObserver = null;
+  const PREVIEW_COLORS = ["#56779c", "#6f8f63", "#a56f59", "#83669d", "#b4944f", "#578b86"];
+
+  function cloneDef(def) { return JSON.parse(JSON.stringify(def)); }
+  function cloneEffect(type) { return JSON.parse(JSON.stringify(EFFECT_TYPES[type].defaults)); }
+
+  function sanitizeBrush(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const name = String(raw.name || "").replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, 40);
+    if (!name) return null;
+    const description = String(raw.description || "").replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, 160);
+    const def = {
+      version: 1,
+      name,
+      description,
+      sizeMul: Math.round(clampNum(raw.sizeMul, 0.5, 6, 2.4) * 10) / 10,
+      spacingMul: Math.round(clampNum(raw.spacingMul, 0.4, 8, 2.4) * 10) / 10,
+      core: Math.round(clampNum(raw.core, 0, 100, 35)),
+      effects: [],
+    };
+    const list = Array.isArray(raw.effects) ? raw.effects.slice(0, MAX_EFFECTS) : [];
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const meta = EFFECT_TYPES[item.type];
+      if (!meta) continue;
+      const eff = { type: item.type, enabled: item.enabled !== false };
+      for (const f of meta.fields) {
+        if (f.type === "select") {
+          const allowed = f.options.map(o => o[0]);
+          eff[f.key] = allowed.includes(item[f.key]) ? item[f.key] : meta.defaults[f.key];
+        } else {
+          eff[f.key] = Math.round(clampNum(item[f.key], f.min, f.max, meta.defaults[f.key]));
+        }
+      }
+      def.effects.push(eff);
+    }
+    if (!def.effects.some(e => e.enabled) && def.core <= 0) return null;
+    return def;
+  }
+
+  function defaultBrushDef() {
+    return {
+      version: 1,
+      name: "Untitled brush",
+      description: "",
+      sizeMul: 2.4,
+      spacingMul: 2.4,
+      core: 35,
+      effects: [cloneEffect("fuzz"), cloneEffect("static")],
+    };
+  }
+
+  function loadLocalBrushes() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(LOCAL_BRUSH_KEY) || "[]");
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.brushes) ? parsed.brushes : []);
+      const out = [];
+      for (const item of arr.slice(0, MAX_LOCAL_BRUSHES)) {
+        if (!item || typeof item !== "object") continue;
+        const def = sanitizeBrush(item.def || item);
+        if (!def) continue;
+        let id = String(item.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+        if (!id) id = "l" + out.length.toString(36) + Math.random().toString(36).slice(2, 6);
+        if (out.some(e => e.id === id)) id += Math.random().toString(36).slice(2, 4);
+        out.push({ id, def, created: Number(item.created) || Date.now() });
+      }
+      return out;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function persistLocalBrushes() {
+    try {
+      localStorage.setItem(LOCAL_BRUSH_KEY, JSON.stringify({ version: 1, brushes: localBrushes }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function previewColorFor(def) {
+    const str = (def && def.name ? def.name : "") + "|" + (def && def.description ? def.description : "");
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return PREVIEW_COLORS[(h >>> 0) % PREVIEW_COLORS.length];
+  }
+
+  function paintBrushPreview(canvas, def, options) {
+    if (!canvas || !def) return;
+    const opts = options || {};
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+    const color = opts.color || previewColorFor(def);
+    const r = Math.max(2, Math.min(h * 0.29, h * 0.058 * clampNum(def.sizeMul, 0.5, 6, 2.4)));
+    const marginX = w * 0.14, span = w * 0.72;
+    const baseY = h * 0.56, amp = h * 0.13;
+    const steps = opts.steps || Math.max(5, Math.min(16, Math.ceil(span / Math.max(3, r * 0.85))));
+    for (let i = 0; i < steps; i++) {
+      const t = steps === 1 ? 0.5 : i / (steps - 1);
+      const x = marginX + span * t;
+      const y = baseY + Math.sin(t * Math.PI * 2.1 + 0.3) * amp;
+      paintCustomBrush(ctx, x, y, r, color, opts.alpha ?? 1, opts.hardness ?? 0.5, false, def);
+    }
+  }
+
+  function renderCustomTools() {
+    const host = $("#customToolGrid");
+    if (!host) return;
+    host.innerHTML = "";
+    const count = $("#customCount");
+    if (count) count.textContent = String(localBrushes.length);
+    const empty = $("#customEmpty");
+    if (empty) empty.hidden = localBrushes.length > 0;
+    for (const entry of localBrushes) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tool custom-tool" + (settings.tool === "custom:" + entry.id ? " on" : "");
+      btn.dataset.customId = entry.id;
+      btn.title = entry.def.name + (entry.def.description ? " — " + entry.def.description : "");
+      const cv = document.createElement("canvas");
+      cv.width = 84; cv.height = 42;
+      paintBrushPreview(cv, entry.def, { steps: 7 });
+      const label = document.createElement("span");
+      label.textContent = entry.def.name;
+      btn.append(cv, label);
+      btn.addEventListener("click", () => {
+        selectTool("custom:" + entry.id);
+        toast("Brush: " + entry.def.name);
+      });
+      host.appendChild(btn);
+    }
+  }
+
+  function updateBrushAuthHint() {
+    const el = $("#brushAuthHint");
+    if (!el) return;
+    if (!siteIdentity.checked) {
+      el.textContent = "Checking sign-in…";
+    } else if (siteIdentity.signedIn) {
+      el.textContent = "Publishing as 👤 " + siteIdentity.user + " — shared brushes appear in Community for everyone.";
+    } else {
+      el.textContent = "Sign in at jen-on.top to publish to the community — saving locally works without an account.";
+    }
+  }
+
+  function applyIdentityToUi() {
+    const el = $("#whoami");
+    if (el) el.textContent = siteIdentity.signedIn ? "· 👤 " + siteIdentity.user : "· guest";
+    if (siteIdentity.signedIn) {
+      const inp = $("#uploadUser");
+      if (inp) {
+        inp.value = siteIdentity.user;
+        inp.disabled = true;
+        inp.title = "Signed in — uploads are filed under your account";
+      }
+      try {
+        localStorage.setItem("jraw.user", siteIdentity.user.toLowerCase());
+        if (siteIdentity.uid) localStorage.setItem("jraw.uid", siteIdentity.uid);
+      } catch (e) {}
+    }
+    updateBrushAuthHint();
+  }
+
+  async function refreshIdentity() {
+    let j = null;
+    try {
+      const r = await fetch("brushes.php?action=whoami", { headers: { Accept: "application/json" }, cache: "no-store" });
+      j = await r.json();
+    } catch (e) {}
+    if (!j || !j.ok) {
+      try {
+        const r = await fetch("upload.php?action=whoami", { headers: { Accept: "application/json" } });
+        j = await r.json();
+      } catch (e) {}
+    }
+    if (j && j.ok) {
+      siteIdentity = { checked: true, signedIn: !!j.signedIn, user: String(j.user || ""), uid: String(j.uid || "") };
+    } else {
+      siteIdentity = { checked: true, signedIn: false, user: "", uid: "" };
+    }
+    applyIdentityToUi();
+    return siteIdentity;
+  }
+
+  function setBrushStatus(msg, cls) {
+    const el = $("#brushStatus");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = "result" + (cls ? " " + cls : "");
+  }
+
+  function brushDraftToDef() {
+    return {
+      version: 1,
+      name: brushDraft.name,
+      description: brushDraft.description,
+      sizeMul: brushDraft.sizeMul,
+      spacingMul: brushDraft.spacingMul,
+      core: brushDraft.core,
+      effects: brushDraft.effects.map(e => ({ ...e })),
+    };
+  }
+
+  function scheduleBrushPreview() {
+    if (brushPreviewQueued) return;
+    brushPreviewQueued = true;
+    requestAnimationFrame(() => {
+      brushPreviewQueued = false;
+      if (!brushDraft) return;
+      const cv = $("#brushPreview");
+      if (!cv) return;
+      paintBrushPreview(cv, brushDraftToDef(), { color: settings.color, alpha: 1, hardness: 0.5 });
+    });
+  }
+
+  function syncMakerForm() {
+    if (!brushDraft) return;
+    $("#brushName").value = brushDraft.name;
+    $("#brushDesc").value = brushDraft.description;
+    $("#brushSizeMul").value = brushDraft.sizeMul;
+    $("#vBrushSizeMul").textContent = Number(brushDraft.sizeMul).toFixed(1);
+    $("#brushSpacing").value = brushDraft.spacingMul;
+    $("#vBrushSpacing").textContent = Number(brushDraft.spacingMul).toFixed(1);
+    $("#brushCore").value = brushDraft.core;
+    $("#vBrushCore").textContent = String(Math.round(brushDraft.core));
+  }
+
+  function effectSmallBtn(text, title, disabled, handler) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.title = title;
+    b.disabled = disabled;
+    b.addEventListener("click", handler);
+    return b;
+  }
+
+  function renderEffectStack() {
+    const host = $("#brushEffects");
+    if (!host || !brushDraft) return;
+    host.innerHTML = "";
+    const list = brushDraft.effects;
+    list.forEach((eff, idx) => {
+      const meta = EFFECT_TYPES[eff.type];
+      if (!meta) return;
+      const card = document.createElement("div");
+      card.className = "effect-card" + (eff.enabled === false ? " off" : "");
+
+      const head = document.createElement("div");
+      head.className = "effect-head";
+      const toggle = document.createElement("label");
+      toggle.className = "effect-toggle";
+      const checker = document.createElement("input");
+      checker.type = "checkbox";
+      checker.checked = eff.enabled !== false;
+      checker.addEventListener("change", () => {
+        eff.enabled = checker.checked;
+        card.classList.toggle("off", !eff.enabled);
+        scheduleBrushPreview();
+      });
+      const icon = document.createElement("span");
+      icon.className = "effect-icon";
+      icon.textContent = meta.icon;
+      const title = document.createElement("span");
+      title.textContent = meta.label;
+      toggle.append(checker, icon, title);
+
+      const tools = document.createElement("div");
+      tools.className = "effect-tools";
+      tools.append(
+        effectSmallBtn("↑", "Move up", idx === 0, () => {
+          if (idx === 0) return;
+          const arr = brushDraft.effects;
+          const tmp = arr[idx - 1]; arr[idx - 1] = arr[idx]; arr[idx] = tmp;
+          renderEffectStack();
+          scheduleBrushPreview();
+        }),
+        effectSmallBtn("↓", "Move down", idx === list.length - 1, () => {
+          const arr = brushDraft.effects;
+          if (idx >= arr.length - 1) return;
+          const tmp = arr[idx + 1]; arr[idx + 1] = arr[idx]; arr[idx] = tmp;
+          renderEffectStack();
+          scheduleBrushPreview();
+        }),
+        effectSmallBtn("✕", "Remove effect", false, () => {
+          brushDraft.effects.splice(idx, 1);
+          renderEffectStack();
+          scheduleBrushPreview();
+        })
+      );
+      head.append(toggle, tools);
+      card.appendChild(head);
+
+      const body = document.createElement("div");
+      body.className = "effect-body";
+      for (const f of meta.fields) {
+        const field = document.createElement("label");
+        field.className = "eff-field";
+        const label = document.createElement("span");
+        if (f.type === "select") {
+          label.textContent = f.label;
+          const sel = document.createElement("select");
+          for (const [val, text] of f.options) {
+            const opt = document.createElement("option");
+            opt.value = val;
+            opt.textContent = text;
+            sel.appendChild(opt);
+          }
+          sel.value = eff[f.key];
+          sel.addEventListener("change", () => {
+            eff[f.key] = sel.value;
+            scheduleBrushPreview();
+          });
+          field.append(label, sel);
+        } else {
+          const valEl = document.createElement("b");
+          valEl.textContent = String(eff[f.key]) + (f.unit || "");
+          label.append(f.label + " ", valEl);
+          const inp = document.createElement("input");
+          inp.type = "range";
+          inp.min = f.min;
+          inp.max = f.max;
+          inp.step = f.step;
+          inp.value = eff[f.key];
+          inp.addEventListener("input", () => {
+            eff[f.key] = Number(inp.value);
+            valEl.textContent = inp.value + (f.unit || "");
+            scheduleBrushPreview();
+          });
+          field.append(label, inp);
+        }
+        body.appendChild(field);
+      }
+      card.appendChild(body);
+      host.appendChild(card);
+    });
+
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "effect-empty";
+      empty.textContent = "No effects yet — the Core dab paints alone. Add a layer below.";
+      host.appendChild(empty);
+    }
+
+    const addHost = $("#effectAdd");
+    if (addHost) {
+      addHost.innerHTML = "";
+      const label = document.createElement("div");
+      label.className = "effect-add-label";
+      label.textContent = list.length >= MAX_EFFECTS
+        ? "Effect stack is full (8) — remove or disable one to add another."
+        : "Add an effect layer";
+      addHost.appendChild(label);
+      for (const [type, meta] of Object.entries(EFFECT_TYPES)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn ghost sm";
+        b.textContent = "+ " + meta.icon + " " + meta.label;
+        b.title = meta.blurb;
+        b.disabled = list.length >= MAX_EFFECTS;
+        b.addEventListener("click", () => {
+          if (brushDraft.effects.length >= MAX_EFFECTS) {
+            toast("Effect stack is full");
+            return;
+          }
+          brushDraft.effects.push(cloneEffect(type));
+          renderEffectStack();
+          scheduleBrushPreview();
+        });
+        addHost.appendChild(b);
+      }
+    }
+  }
+
+  function openBrushMaker(entry) {
+    const def = entry ? (sanitizeBrush(entry.def) || defaultBrushDef()) : defaultBrushDef();
+    if (!entry) def.name = "My brush " + (localBrushes.length + 1);
+    brushEditingId = entry ? entry.id : null;
+    brushDraft = {
+      name: def.name,
+      description: def.description,
+      sizeMul: def.sizeMul,
+      spacingMul: def.spacingMul,
+      core: def.core,
+      effects: def.effects.map(e => ({ ...e })),
+    };
+    $("#brushMakerTitle").textContent = entry ? "Edit brush" : "Create a brush";
+    setBrushStatus("", "");
+    syncMakerForm();
+    renderEffectStack();
+    updateBrushAuthHint();
+    if (!siteIdentity.checked) refreshIdentity();
+    const dlg = $("#dlgBrushMaker");
+    if (!dlg.open) dlg.showModal();
+    scheduleBrushPreview();
+  }
+
+  function saveDraftAsLocal() {
+    if (!brushDraft) return null;
+    const def = sanitizeBrush(brushDraft);
+    if (!def) {
+      setBrushStatus("Give it a name and either an enabled effect or a core dab above 0.", "err");
+      return null;
+    }
+    const snapshot = JSON.stringify(localBrushes);
+    let entry = brushEditingId ? localBrushes.find(e => e.id === brushEditingId) : null;
+    if (entry) {
+      entry.def = def;
+      entry.updated = Date.now();
+    } else {
+      if (localBrushes.length >= MAX_LOCAL_BRUSHES) {
+        setBrushStatus("My brushes is full (" + MAX_LOCAL_BRUSHES + ") — delete one in the library first.", "err");
+        return null;
+      }
+      entry = { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), def, created: Date.now() };
+      localBrushes.push(entry);
+      brushEditingId = entry.id;
+    }
+    if (!persistLocalBrushes()) {
+      try { localBrushes = JSON.parse(snapshot); } catch (e) {}
+      renderCustomTools();
+      setBrushStatus("Browser storage is full or blocked — could not save this brush.", "err");
+      return null;
+    }
+    renderCustomTools();
+    selectTool("custom:" + entry.id);
+    setBrushStatus("Saved ✓ — selected as your brush.", "ok");
+    return entry;
+  }
+
+  async function publishBrushDef(def) {
+    let r;
+    try {
+      r = await fetch("brushes.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ brush: def }),
+      });
+    } catch (e) {
+      throw new Error("Community server unavailable — brush kept locally only.");
+    }
+    let j = null;
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || !j.ok) {
+      if (r.status === 401) throw new Error("Sign in at jen-on.top to publish to the community.");
+      throw new Error((j && j.error) || ("Publish failed (HTTP " + r.status + ")"));
+    }
+    return j.brush;
+  }
+
+  async function ensureCanPublish() {
+    if (!siteIdentity.checked) await refreshIdentity();
+    if (!siteIdentity.signedIn) throw new Error("Sign in at jen-on.top to publish to the community.");
+  }
+
+  function randomEffect(type) {
+    const meta = EFFECT_TYPES[type];
+    const eff = { type, enabled: true };
+    for (const f of meta.fields) {
+      if (f.type === "select") {
+        eff[f.key] = pick(f.options)[0];
+      } else {
+        const cap = f.key === "density" ? f.max * 0.78 : f.max;
+        const floor = f.key === "opacity" ? Math.max(f.min, 35) : f.min;
+        const raw = floor + Math.random() * (Math.max(floor, cap) - floor);
+        const stepped = Math.round(raw / f.step) * f.step;
+        eff[f.key] = Math.max(f.min, Math.min(f.max, Math.round(stepped)));
+      }
+    }
+    return eff;
+  }
+
+  function surpriseBrush() {
+    if (!brushDraft) return;
+    const ADJ = ["Dusty", "Mossy", "Velvet", "Rusty", "Foggy", "Static", "Feathered", "Grainy", "Tattered", "Soft", "Wild", "Crisp"];
+    const NOUN = ["Fuzz", "Haze", "Plaster", "Fur", "Static", "Straw", "Cloud", "Grit", "Whisker", "Spore", "Scratch", "Dust"];
+    const types = Object.keys(EFFECT_TYPES);
+    for (let i = types.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [types[i], types[j]] = [types[j], types[i]];
+    }
+    const count = 2 + Math.floor(Math.random() * Math.min(3, types.length - 1));
+    brushDraft.effects = types.slice(0, count).map(randomEffect);
+    brushDraft.name = (pick(ADJ) + " " + pick(NOUN)).slice(0, 40);
+    brushDraft.description = ("Random stack: " + brushDraft.effects.map(e => EFFECT_TYPES[e.type].label.toLowerCase()).join(" + ")).slice(0, 160);
+    brushDraft.sizeMul = Math.round((1.6 + Math.random() * 2.6) * 10) / 10;
+    brushDraft.spacingMul = Math.round((1.2 + Math.random() * 3.2) * 10) / 10;
+    brushDraft.core = Math.floor(Math.random() * 56);
+    brushEditingId = null;
+    $("#brushMakerTitle").textContent = "Create a brush";
+    syncMakerForm();
+    renderEffectStack();
+    scheduleBrushPreview();
+    setBrushStatus("🎲 Rolled a fresh stack — tweak it or save.", "");
+  }
+
+  function addLocalCopy(rawDef) {
+    const def = sanitizeBrush(rawDef);
+    if (!def) return null;
+    const existing = localBrushes.find(e => JSON.stringify(e.def) === JSON.stringify(def));
+    if (existing) return existing;
+    if (localBrushes.length >= MAX_LOCAL_BRUSHES) {
+      toast("My brushes is full — delete one first");
+      return null;
+    }
+    let baseName = def.name;
+    let n = 2;
+    while (localBrushes.some(e => e.def.name === def.name)) {
+      def.name = (baseName + " " + n).slice(0, 40);
+      n++;
+    }
+    const entry = { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), def, created: Date.now() };
+    localBrushes.push(entry);
+    if (!persistLocalBrushes()) {
+      localBrushes.pop();
+      toast("Couldn't save — browser storage full or blocked");
+      return null;
+    }
+    renderCustomTools();
+    return entry;
+  }
+
+  function queueCardPreview(canvas, def) {
+    if (!("IntersectionObserver" in window)) {
+      paintBrushPreview(canvas, def);
+      return;
+    }
+    if (!brushPreviewObserver) {
+      brushPreviewObserver = new IntersectionObserver((entries) => {
+        for (const en of entries) {
+          if (!en.isIntersecting) continue;
+          const cv = en.target;
+          brushPreviewObserver.unobserve(cv);
+          if (cv._brushPreviewDef) paintBrushPreview(cv, cv._brushPreviewDef);
+        }
+      }, { rootMargin: "80px" });
+    }
+    canvas._brushPreviewDef = def;
+    brushPreviewObserver.observe(canvas);
+  }
+
+  function formatBrushDate(value) {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "";
+    try { return d.toLocaleDateString(); } catch (e) { return ""; }
+  }
+
+  function makeBrushCard(entry, isCommunity) {
+    const def = isCommunity ? entry.def : entry.def;
+    const card = document.createElement("div");
+    card.className = "brush-card";
+
+    const cv = document.createElement("canvas");
+    cv.width = 220; cv.height = 94;
+    cv.title = "Use " + def.name;
+    cv.addEventListener("click", () => useBrush(def));
+    card.appendChild(cv);
+    queueCardPreview(cv, def);
+
+    const body = document.createElement("div");
+    body.className = "brush-card-body";
+    const name = document.createElement("div");
+    name.className = "brush-card-name";
+    name.textContent = def.name;
+    const meta = document.createElement("div");
+    meta.className = "brush-card-meta";
+    if (isCommunity) {
+      const date = formatBrushDate(entry.created);
+      meta.textContent = "by " + (entry.author || "guest") + (entry.own ? " · you" : "") + (date ? " · " + date : "");
+    } else {
+      const enabled = def.effects.filter(e => e.enabled !== false).length;
+      meta.textContent = "Local · " + enabled + " effect" + (enabled === 1 ? "" : "s");
+    }
+    const desc = document.createElement("div");
+    desc.className = "brush-card-desc";
+    desc.textContent = def.description || "";
+    body.append(name, meta, desc);
+
+    const actions = document.createElement("div");
+    actions.className = "brush-card-actions";
+    const useBtn = document.createElement("button");
+    useBtn.type = "button";
+    useBtn.className = "btn primary sm";
+    useBtn.textContent = "Use";
+    useBtn.addEventListener("click", () => useBrush(def));
+    actions.appendChild(useBtn);
+
+    if (!isCommunity) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn ghost sm";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        $("#dlgBrushGallery").close();
+        openBrushMaker(entry);
+      });
+      const pubBtn = document.createElement("button");
+      pubBtn.type = "button";
+      pubBtn.className = "btn ghost sm";
+      pubBtn.textContent = "Publish";
+      pubBtn.addEventListener("click", async () => {
+        pubBtn.disabled = true;
+        setGalleryStatus("Publishing “" + entry.def.name + "”…");
+        try {
+          await ensureCanPublish();
+          await publishBrushDef(entry.def);
+          communityBrushesLoaded = false;
+          setGalleryStatus("Published “" + entry.def.name + "” to Community ✓", "ok");
+          toast("Published to Community!");
+        } catch (err) {
+          setGalleryStatus("✗ " + (err && err.message ? err.message : "Publish failed"), "err");
+        } finally {
+          pubBtn.disabled = false;
+        }
+      });
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn ghost sm danger";
+      delBtn.textContent = "Delete";
+      bindArmedDelete(delBtn, () => deleteLocalBrush(entry.id));
+      actions.append(editBtn, pubBtn, delBtn);
+    } else if (entry.own) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn ghost sm danger";
+      delBtn.textContent = "Unshare";
+      bindArmedDelete(delBtn, () => deleteCommunityBrush(entry.id, delBtn));
+      actions.appendChild(delBtn);
+    }
+    body.appendChild(actions);
+    card.appendChild(body);
+    return card;
+  }
+
+  function bindArmedDelete(btn, action) {
+    let armed = false;
+    let timer = null;
+    const reset = () => {
+      armed = false;
+      clearTimeout(timer);
+      btn.textContent = btn.dataset.label || "Delete";
+      btn.classList.remove("arm");
+    };
+    btn.dataset.label = btn.textContent;
+    btn.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        btn.textContent = "Sure?";
+        btn.classList.add("arm");
+        timer = setTimeout(reset, 2500);
+        return;
+      }
+      reset();
+      action();
+    });
+  }
+
+  function useBrush(def) {
+    const entry = addLocalCopy(def);
+    if (!entry) return;
+    selectTool("custom:" + entry.id);
+    renderCustomTools();
+    $("#dlgBrushGallery").close();
+    toast("Brush ready: " + entry.def.name);
+  }
+
+  function deleteLocalBrush(id) {
+    const idx = localBrushes.findIndex(e => e.id === id);
+    if (idx < 0) return;
+    const wasSelected = settings.tool === "custom:" + id;
+    localBrushes.splice(idx, 1);
+    persistLocalBrushes();
+    if (wasSelected) selectTool("pen");
+    renderCustomTools();
+    renderBrushGallery();
+    toast("Brush deleted");
+  }
+
+  async function deleteCommunityBrush(id, btn) {
+    try {
+      const r = await fetch("brushes.php?action=delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      communityBrushes = communityBrushes.filter(b => b.id !== id);
+      renderBrushGallery();
+      toast("Removed from Community");
+    } catch (err) {
+      setGalleryStatus("✗ " + (err && err.message ? err.message : "Could not unshare"), "err");
+    }
+  }
+
+  function setGalleryStatus(msg, cls) {
+    const el = $("#brushGalleryStatus");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = "hint" + (cls ? " " + cls : "");
+  }
+
+  function syncGalleryTabs() {
+    document.querySelectorAll(".gallery-tabs .tab").forEach(t => t.classList.toggle("on", t.dataset.brushTab === galleryTab));
+  }
+
+  function renderBrushGallery() {
+    const grid = $("#brushGalleryGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    const q = galleryQuery.trim().toLowerCase();
+    if (galleryTab === "local") {
+      const list = localBrushes.filter(e => {
+        if (!q) return true;
+        return (e.def.name + " " + e.def.description).toLowerCase().includes(q);
+      });
+      setGalleryStatus(localBrushes.length
+        ? localBrushes.length + " saved brush" + (localBrushes.length === 1 ? "" : "es") + " in this browser."
+        : "No local brushes yet — create one or grab one from Community.");
+      if (!list.length) {
+        const empty = document.createElement("div");
+        empty.className = "brush-gallery-empty";
+        empty.textContent = localBrushes.length ? "No local brushes match that search." : "Hit ＋ New brush to make your first one.";
+        grid.appendChild(empty);
+        return;
+      }
+      for (const entry of list) grid.appendChild(makeBrushCard(entry, false));
+      return;
+    }
+    if (communityLoading) {
+      setGalleryStatus("Loading community brushes…");
+      const empty = document.createElement("div");
+      empty.className = "brush-gallery-empty";
+      empty.textContent = "Fetching shared brushes…";
+      grid.appendChild(empty);
+      return;
+    }
+    if (communityError) {
+      setGalleryStatus("Community unavailable: " + communityError, "err");
+      const empty = document.createElement("div");
+      empty.className = "brush-gallery-empty";
+      empty.textContent = "Couldn't load community brushes. Check brushes.php is deployed and you're signed in, then hit Refresh.";
+      grid.appendChild(empty);
+      return;
+    }
+    const list = communityBrushes.filter(b => {
+      if (!q) return true;
+      return (b.def.name + " " + b.def.description + " " + b.author).toLowerCase().includes(q);
+    });
+    setGalleryStatus(communityBrushes.length
+      ? communityBrushes.length + " shared brush" + (communityBrushes.length === 1 ? "" : "es") + " from the community."
+      : "No community brushes yet — publish the first one!");
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "brush-gallery-empty";
+      empty.textContent = communityBrushes.length ? "No community brushes match that search." : "The community shelf is empty — publish a brush to start it.";
+      grid.appendChild(empty);
+      return;
+    }
+    for (const entry of list) grid.appendChild(makeBrushCard(entry, true));
+  }
+
+  async function loadCommunityBrushes() {
+    if (communityLoading) return;
+    communityLoading = true;
+    communityError = "";
+    renderBrushGallery();
+    try {
+      const r = await fetch("brushes.php?action=list", { headers: { Accept: "application/json" }, cache: "no-store" });
+      let j = null;
+      try { j = await r.json(); } catch (e) {}
+      if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      communityBrushes = [];
+      for (const raw of Array.isArray(j.brushes) ? j.brushes : []) {
+        if (!raw || typeof raw !== "object") continue;
+        const def = sanitizeBrush(raw.brush || raw);
+        if (!def) continue;
+        communityBrushes.push({
+          id: String(raw.id || ""),
+          def,
+          author: String(raw.author || "guest").slice(0, 40),
+          created: String(raw.created || ""),
+          own: !!raw.own,
+        });
+      }
+      communityBrushesLoaded = true;
+      if (j.signedIn && !siteIdentity.signedIn) {
+        siteIdentity = { checked: true, signedIn: true, user: String(j.user || ""), uid: String(j.uid || "") };
+        applyIdentityToUi();
+      }
+    } catch (err) {
+      communityError = (err && err.message) ? err.message : "network error";
+      communityBrushes = [];
+      communityBrushesLoaded = false;
+    } finally {
+      communityLoading = false;
+      renderBrushGallery();
+    }
+  }
+
+  function openBrushGallery(tab) {
+    if (tab) galleryTab = tab;
+    galleryQuery = "";
+    const search = $("#brushSearch");
+    if (search) search.value = "";
+    syncGalleryTabs();
+    const dlg = $("#dlgBrushGallery");
+    if (!dlg.open) dlg.showModal();
+    renderBrushGallery();
+    if (galleryTab === "community" && !communityBrushesLoaded) loadCommunityBrushes();
+    if (!siteIdentity.checked) refreshIdentity();
+  }
+
+  function initBrushUi() {
+    localBrushes = loadLocalBrushes();
+    renderCustomTools();
+
+    $("#btnBrushMaker").addEventListener("click", () => openBrushMaker());
+    $("#btnBrushGallery").addEventListener("click", () => openBrushGallery("local"));
+    $("#brushMakerClose").addEventListener("click", () => $("#dlgBrushMaker").close());
+    $("#dlgBrushMaker").addEventListener("click", (e) => { if (e.target === $("#dlgBrushMaker")) $("#dlgBrushMaker").close(); });
+
+    $("#brushName").addEventListener("input", (e) => { if (brushDraft) brushDraft.name = e.target.value; });
+    $("#brushDesc").addEventListener("input", (e) => { if (brushDraft) brushDraft.description = e.target.value; });
+    $("#brushSizeMul").addEventListener("input", (e) => {
+      if (!brushDraft) return;
+      brushDraft.sizeMul = Number(e.target.value);
+      $("#vBrushSizeMul").textContent = Number(e.target.value).toFixed(1);
+      scheduleBrushPreview();
+    });
+    $("#brushSpacing").addEventListener("input", (e) => {
+      if (!brushDraft) return;
+      brushDraft.spacingMul = Number(e.target.value);
+      $("#vBrushSpacing").textContent = Number(e.target.value).toFixed(1);
+    });
+    $("#brushCore").addEventListener("input", (e) => {
+      if (!brushDraft) return;
+      brushDraft.core = Number(e.target.value);
+      $("#vBrushCore").textContent = String(Math.round(brushDraft.core));
+      scheduleBrushPreview();
+    });
+    $("#brushSurprise").addEventListener("click", surpriseBrush);
+    $("#brushSave").addEventListener("click", () => {
+      const entry = saveDraftAsLocal();
+      if (!entry) return;
+      $("#dlgBrushMaker").close();
+      toast("Brush saved and selected");
+    });
+    $("#brushPublish").addEventListener("click", async () => {
+      if (!brushDraft) return;
+      const def = sanitizeBrush(brushDraft);
+      if (!def) {
+        setBrushStatus("Give it a name and either an enabled effect or a core dab above 0.", "err");
+        return;
+      }
+      const entry = saveDraftAsLocal();
+      if (!entry) return;
+      setBrushStatus("Publishing to the community…");
+      try {
+        await ensureCanPublish();
+        await publishBrushDef(def);
+        communityBrushesLoaded = false;
+        setBrushStatus("Published ✓ — now live in Community.", "ok");
+        toast("Published to Community!");
+        $("#dlgBrushMaker").close();
+      } catch (err) {
+        setBrushStatus("✗ " + (err && err.message ? err.message : "Publish failed"), "err");
+      }
+    });
+
+    $("#brushGalleryClose").addEventListener("click", () => $("#dlgBrushGallery").close());
+    $("#brushGalleryCloseX").addEventListener("click", () => $("#dlgBrushGallery").close());
+    $("#dlgBrushGallery").addEventListener("click", (e) => { if (e.target === $("#dlgBrushGallery")) $("#dlgBrushGallery").close(); });
+    $("#brushGalleryNew").addEventListener("click", () => {
+      $("#dlgBrushGallery").close();
+      openBrushMaker();
+    });
+    document.querySelectorAll(".gallery-tabs .tab").forEach(t => t.addEventListener("click", () => {
+      galleryTab = t.dataset.brushTab;
+      syncGalleryTabs();
+      renderBrushGallery();
+      if (galleryTab === "community" && !communityBrushesLoaded) loadCommunityBrushes();
+    }));
+    $("#brushSearch").addEventListener("input", (e) => {
+      galleryQuery = e.target.value;
+      renderBrushGallery();
+    });
+    $("#brushRefresh").addEventListener("click", () => {
+      communityBrushesLoaded = false;
+      communityError = "";
+      if (galleryTab === "community") loadCommunityBrushes();
+      else renderBrushGallery();
+    });
+  }
+  initBrushUi();
+
   /* ── identity: session first (sign-in at jen-on.top), else local artist id ── */
   function identity() {
     let user = localStorage.getItem("jraw.user");
@@ -973,22 +2165,7 @@
     if (!uid) { uid = Math.random().toString(16).slice(2, 10); localStorage.setItem("jraw.uid", uid); }
     return { user: user || "guest", uid };
   }
-  (async () => {
-    try {
-      const r = await fetch("upload.php?action=whoami");
-      const j = await r.json();
-      if (j.ok) {
-        const el = $("#whoami");
-        el.textContent = j.signedIn ? `· 👤 ${j.user}` : "· guest";
-        if (j.signedIn) {
-          const inp = $("#uploadUser");
-          inp.value = j.user;
-          inp.disabled = true;
-          inp.title = "Signed in — uploads are filed under your account";
-        }
-      }
-    } catch (e) { /* no PHP on this host — guest identity still works */ }
-  })();
+  refreshIdentity();
 
   /* ── upload ── */
   $("#btnUpload").addEventListener("click", () => {
@@ -1042,9 +2219,9 @@
   let libDir = "drawings";
   $("#btnLibrary").addEventListener("click", () => { $("#dlgLibrary").showModal(); loadLib(); });
   $("#libClose").addEventListener("click", () => $("#dlgLibrary").close());
-  document.querySelectorAll(".lib-tabs .tab").forEach(t => t.addEventListener("click", () => {
+  document.querySelectorAll("#dlgLibrary .lib-tabs .tab").forEach(t => t.addEventListener("click", () => {
     libDir = t.dataset.lib;
-    document.querySelectorAll(".lib-tabs .tab").forEach(x => x.classList.toggle("on", x === t));
+    document.querySelectorAll("#dlgLibrary .lib-tabs .tab").forEach(x => x.classList.toggle("on", x === t));
     loadLib();
   }));
   async function loadLib() {
@@ -1398,7 +2575,7 @@
   }
 
   /* test hook (also used by automated checks) */
-  window.Jraw = { encodeGif };
+  window.Jraw = { encodeGif, brush: { paintCustomBrush, paintBrushPreview, sanitizeBrush, EFFECT_TYPES } };
 
   /* ── boot ── */
   init(512, 512);
