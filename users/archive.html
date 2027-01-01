@@ -83,6 +83,7 @@
               <button id="uploadBtn" class="btn btn--primary" type="submit">Upload game</button>
               <span class="hint">Thumbs go to <code>thumbnail.png</code> beside <code>files/</code>; files keep their names inside <code>files/</code>.</span>
             </div>
+            <p class="hint">Python <code>.py</code> files are staged and checked against the RCE signature database. Flagged lines show a “change line ___ — too similar to a common exploit” warning; exact exploit payloads are blocked. Other server-executable file types are rejected.</p>
             <p id="uploadResult" class="result" role="status" aria-live="polite"></p>
           </fieldset>
         </form>

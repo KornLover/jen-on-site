@@ -276,7 +276,13 @@
         throw new Error(apiErrorMessage(j, text, r.status));
       }
       const name = j.game && j.game.title ? j.game.title : title;
-      setResult(`“${name}” is in the archive!`, false);
+      const scanned = Number(j.scanned_python) || 0;
+      const scanNote = scanned
+        ? ` ${scanned} Python file${scanned === 1 ? "" : "s"} checked by the RCE scan.`
+        : "";
+      const warnings = Array.isArray(j.warnings) ? j.warnings : [];
+      const warnNote = warnings.length ? ` ⚠ ${warnings.join(" ")}` : "";
+      setResult(`“${name}” is in the archive!${scanNote}${warnNote}`, false);
       form.reset();
       chosenFiles = [];
       chosenThumb = null;
@@ -338,6 +344,21 @@
       badge.className = "game-card__badge";
       badge.textContent = "yours";
       title.appendChild(badge);
+    }
+    if (g.python_scan && (g.python_scan.status === "passed" || g.python_scan.status === "warned")) {
+      const scanBadge = document.createElement("span");
+      const warned = g.python_scan.status === "warned";
+      scanBadge.className = "game-card__badge " + (warned ? "game-card__badge--warn" : "game-card__badge--scan");
+      const pyCount = Number(g.python_scan.files) || 0;
+      const warnCount = Number(g.python_scan.warnings) || 0;
+      scanBadge.textContent = warned
+        ? `py warning${warnCount ? " ×" + warnCount : ""}`
+        : `py scanned${pyCount ? " ×" + pyCount : ""}`;
+      const dbv = g.python_scan.db_version != null ? ` (db v${g.python_scan.db_version})` : "";
+      scanBadge.title = warned
+        ? `Python scan flagged ${warnCount} suspicious line${warnCount === 1 ? "" : "s"} — review before running${dbv}`
+        : `Staged Python files passed the RCE scanner${dbv}`;
+      title.appendChild(scanBadge);
     }
 
     const meta = document.createElement("p");

@@ -386,6 +386,16 @@
   color: #5b2140;
   border: 1px solid var(--arc-line);
 }
+.game-card__badge--scan {
+  background: #dff6e4;
+  color: #145a32;
+  border-color: #2f8a4c;
+}
+.game-card__badge--warn {
+  background: #fff3cd;
+  color: #7a4b00;
+  border-color: #c98a00;
+}
 
 .game-files { margin-top: 2px; font-size: 0.88rem; }
 .game-files summary {

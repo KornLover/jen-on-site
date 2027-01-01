@@ -1159,7 +1159,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   });
 
   // Files the game archive refuses to store (server-executable extensions).
-  const GAME_BLOCKED_EXT = /\.(php\d*|phtml|phar|cgi|pl|py|rb|sh|bash|asp|aspx|jsp|shtml)$/i;
+  const GAME_BLOCKED_EXT = /\.(php\d*|phtml|phar|cgi|pl|pyw|pyc|pyo|pyd|rb|sh|bash|asp|aspx|jsp|shtml)$/i;
 
   async function uploadProjectToGames() {
     const f = activeFile();
@@ -1200,7 +1200,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     uploadGameBtn.disabled = true;
     appendConsole("system", `Uploading “${title}” (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}) to Games…`);
     if (skipped.length) {
-      appendConsole("system", "Skipped server-executable files: " + skipped.join(", "));
+      appendConsole("system", "Skipped server-executable files (Python .py is scanned instead): " + skipped.join(", "));
     }
     try {
       const r = await fetch("/games.php", { method: "POST", body: fd, credentials: "same-origin" });
@@ -1213,11 +1213,31 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
           : `Upload failed (HTTP ${r.status}).`);
       }
       if (!r.ok || !j.ok) {
+        if (j.scan && Array.isArray(j.scan.findings)) {
+          for (const finding of j.scan.findings.slice(0, 20)) {
+            const rid = finding.rule_id || "PY-RCE";
+            const line = finding.line ? ` line ${finding.line}` : "";
+            const title = finding.title || "blocked pattern";
+            const excerpt = finding.excerpt ? ` — ${finding.excerpt}` : "";
+            appendConsole("error", `${rid}${line}: ${title}${excerpt}`);
+          }
+        }
         throw new Error(j.error || `Upload failed (HTTP ${r.status}).`);
       }
       const name = j.game && j.game.title ? j.game.title : title;
-      statusSaved.textContent = "Uploaded to Games";
-      appendConsole("system", `✓ “${name}” uploaded to the Game Archive (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}). View it on the Archive page.`);
+      const scanned = Number(j.scanned_python) || 0;
+      const warnings = Array.isArray(j.warnings) ? j.warnings : [];
+      const scanNote = scanned
+        ? ` ${scanned} Python file${scanned === 1 ? "" : "s"} checked by the RCE scanner.`
+        : "";
+      const warnNote = warnings.length
+        ? ` ${warnings.length} warning${warnings.length === 1 ? "" : "s"} flagged.`
+        : "";
+      statusSaved.textContent = warnings.length ? "Uploaded with warnings" : "Uploaded to Games";
+      for (const warning of warnings) {
+        appendConsole("warn", "⚠ " + warning);
+      }
+      appendConsole("system", `✓ “${name}” uploaded to the Game Archive (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}).${scanNote}${warnNote} View it on the Archive page.`);
     } catch (err) {
       appendConsole("error", err && err.message ? err.message : "Upload failed.");
       statusSaved.textContent = "Upload failed";

@@ -1,0 +1,387 @@
+{
+  "name": "Jen-On Python RCE signature database",
+  "version": 1,
+  "updated": "2026-01-01",
+  "enforcement": "warn",
+  "block_rule_ids": [
+    "PY-RCE-015",
+    "PY-RCE-020",
+    "PY-RCE-021",
+    "PY-RCE-022",
+    "PY-RCE-023",
+    "PY-RCE-024",
+    "PY-RCE-025"
+  ],
+  "description": "Dangerous Python RCE primitives and known exploit payload signatures. Rules are matched against comment/string-stripped code using AST + regex; string payload rules are matched inside string literals after comments are stripped. enforcement='warn' reports code similarity warnings and allows upload; rule ids in block_rule_ids still fail closed.",
+  "dynamic_attribute_modules": [
+    "os",
+    "posix",
+    "nt",
+    "subprocess",
+    "asyncio",
+    "builtins",
+    "__builtins__",
+    "sys",
+    "importlib",
+    "runpy",
+    "imp",
+    "ctypes",
+    "cffi",
+    "pty",
+    "pickle",
+    "cPickle",
+    "_pickle",
+    "dill",
+    "cloudpickle",
+    "marshal",
+    "shelve",
+    "yaml",
+    "code"
+  ],
+  "dynamic_attribute_names": [
+    "system",
+    "popen",
+    "spawn",
+    "spawnl",
+    "spawnle",
+    "spawnlp",
+    "spawnv",
+    "spawnve",
+    "spawnvp",
+    "exec",
+    "execl",
+    "execle",
+    "execlp",
+    "execv",
+    "execve",
+    "execvp",
+    "eval",
+    "execfile",
+    "compile",
+    "__import__",
+    "import_module",
+    "reload",
+    "run_module",
+    "run_path",
+    "Popen",
+    "run",
+    "call",
+    "check_call",
+    "check_output",
+    "getoutput",
+    "getstatusoutput",
+    "load",
+    "loads",
+    "load_all",
+    "unsafe_load",
+    "full_load",
+    "open",
+    "CDLL",
+    "WinDLL",
+    "OleDLL",
+    "PyDLL",
+    "cdll",
+    "windll",
+    "LoadLibrary",
+    "FFI",
+    "verify",
+    "dlopen",
+    "fork",
+    "openpty",
+    "forkpty",
+    "dup2",
+    "interact",
+    "InteractiveConsole",
+    "compile_command",
+    "load_source",
+    "load_module",
+    "SourceFileLoader"
+  ],
+  "rules": [
+    {
+      "id": "PY-RCE-001",
+      "title": "OS command execution",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Direct OS command/process execution (os.system, os.popen, os.exec*, os.spawn*).",
+      "calls": [
+        "os.system",
+        "os.popen",
+        "os.spawn*",
+        "os.exec*",
+        "posix.system",
+        "posix.popen",
+        "nt.system"
+      ],
+      "regex": "\\b(?:os|posix|nt)\\s*\\.\\s*(?:system|popen|spawn\\w*|exec\\w*)\\b"
+    },
+    {
+      "id": "PY-RCE-002",
+      "title": "Subprocess command execution",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Subprocess or asyncio subprocess call can launch shell commands.",
+      "calls": [
+        "subprocess.Popen",
+        "subprocess.run",
+        "subprocess.call",
+        "subprocess.check_call",
+        "subprocess.check_output",
+        "subprocess.getoutput",
+        "subprocess.getstatusoutput",
+        "asyncio.create_subprocess_exec",
+        "asyncio.create_subprocess_shell"
+      ],
+      "regex": "\\b(?:subprocess\\s*\\.\\s*(?:Popen|run|call|check_call|check_output|getoutput|getstatusoutput)|asyncio\\s*\\.\\s*create_subprocess_(?:exec|shell))\\b"
+    },
+    {
+      "id": "PY-RCE-003",
+      "title": "Dynamic code execution (eval/exec/compile)",
+      "severity": "critical",
+      "cwe": "CWE-94",
+      "description": "eval/exec/compile can execute arbitrary Python code.",
+      "calls": [
+        "eval",
+        "exec",
+        "execfile",
+        "compile",
+        "builtins.eval",
+        "builtins.exec",
+        "builtins.compile",
+        "__builtins__.eval",
+        "__builtins__.exec",
+        "__builtins__.compile"
+      ]
+    },
+    {
+      "id": "PY-RCE-004",
+      "title": "Dynamic module import / loader",
+      "severity": "high",
+      "cwe": "CWE-94",
+      "description": "Dynamic importing or loading modules can hide arbitrary code execution.",
+      "calls": [
+        "__import__",
+        "importlib.import_module",
+        "importlib.reload",
+        "importlib.machinery.*",
+        "runpy.run_module",
+        "runpy.run_path",
+        "imp.load_source",
+        "imp.load_module"
+      ],
+      "regex": "\\b__import__\\s*\\(|\\b(?:importlib|runpy|imp)\\s*\\.\\s*(?:import_module|reload|run_module|run_path|load_source|load_module|SourceFileLoader)\\b"
+    },
+    {
+      "id": "PY-RCE-005",
+      "title": "Dynamic access to a sensitive attribute",
+      "severity": "high",
+      "cwe": "CWE-94",
+      "description": "getattr/setattr/delattr on builtins or an OS/code module can hide dangerous calls."
+    },
+    {
+      "id": "PY-RCE-006",
+      "title": "Unsafe deserialization (pickle/dill/joblib/shelve)",
+      "severity": "critical",
+      "cwe": "CWE-502",
+      "description": "Unpickling attacker-controlled data can execute arbitrary commands.",
+      "calls": [
+        "pickle.load",
+        "pickle.loads",
+        "cPickle.load",
+        "cPickle.loads",
+        "_pickle.load",
+        "_pickle.loads",
+        "dill.load",
+        "dill.loads",
+        "cloudpickle.load",
+        "cloudpickle.loads",
+        "joblib.load",
+        "shelve.open",
+        "jsonpickle.decode",
+        "pandas.read_pickle",
+        "torch.load"
+      ],
+      "regex": "\\b(?:pickle|cPickle|_pickle|dill|cloudpickle)\\s*\\.\\s*(?:load|loads)\\b|\\b(?:shelve\\s*\\.\\s*open|jsonpickle\\s*\\.\\s*decode|joblib\\s*\\.\\s*load|pandas\\s*\\.\\s*read_pickle|torch\\s*\\.\\s*load)\\b"
+    },
+    {
+      "id": "PY-RCE-007",
+      "title": "Unsafe YAML load",
+      "severity": "high",
+      "cwe": "CWE-502",
+      "description": "yaml.load / unsafe_load can construct arbitrary Python objects; use yaml.safe_load.",
+      "calls": [
+        "yaml.load",
+        "yaml.load_all",
+        "yaml.unsafe_load",
+        "yaml.unsafe_load_all",
+        "yaml.full_load",
+        "yaml.full_load_all"
+      ],
+      "regex": "\\byaml\\s*\\.\\s*(?:load|load_all|unsafe_load|unsafe_load_all|full_load|full_load_all)\\b"
+    },
+    {
+      "id": "PY-RCE-008",
+      "title": "Marshal deserialization",
+      "severity": "high",
+      "cwe": "CWE-502",
+      "description": "marshal.load/loads can load attacker-controlled code objects.",
+      "calls": [
+        "marshal.load",
+        "marshal.loads"
+      ],
+      "regex": "\\bmarshal\\s*\\.\\s*(?:load|loads)\\b"
+    },
+    {
+      "id": "PY-RCE-009",
+      "title": "Native code via ctypes",
+      "severity": "critical",
+      "cwe": "CWE-94",
+      "description": "ctypes can load shared libraries and call native code outside Python's safety checks.",
+      "calls": [
+        "ctypes.CDLL",
+        "ctypes.WinDLL",
+        "ctypes.OleDLL",
+        "ctypes.PyDLL",
+        "ctypes.CFUNCTYPE",
+        "ctypes.WINFUNCTYPE",
+        "ctypes.cast",
+        "ctypes.memmove",
+        "ctypes.memset",
+        "ctypes.LibraryLoader",
+        "ctypes.cdll.*",
+        "ctypes.windll.*",
+        "ctypes.util.find_library"
+      ],
+      "regex": "\\bctypes\\s*\\.\\s*(?:CDLL|WinDLL|OleDLL|PyDLL|CFUNCTYPE|WINFUNCTYPE|cast|memmove|memset|LibraryLoader|util)\\b|\\b(?:cdll|windll)\\s*\\.\\s*LoadLibrary\\b"
+    },
+    {
+      "id": "PY-RCE-010",
+      "title": "Native code via cffi",
+      "severity": "critical",
+      "cwe": "CWE-94",
+      "description": "cffi can compile/load native libraries and call arbitrary foreign functions.",
+      "calls": [
+        "cffi.FFI",
+        "cffi.verify",
+        "cffi.dlopen",
+        "cffi.PyiEngine"
+      ],
+      "regex": "\\bcffi\\s*\\.\\s*(?:FFI|verify|dlopen|PyiEngine)\\b"
+    },
+    {
+      "id": "PY-RCE-011",
+      "title": "PTY / shell redirection primitives",
+      "severity": "high",
+      "cwe": "CWE-78",
+      "description": "pty.spawn, pty.fork, os.openpty, os.forkpty and os.dup2 are common shell/reverse-shell building blocks.",
+      "calls": [
+        "pty.spawn",
+        "pty.fork",
+        "os.openpty",
+        "os.forkpty",
+        "os.dup2"
+      ],
+      "regex": "\\b(?:pty\\s*\\.\\s*(?:spawn|fork)|os\\s*\\.\\s*(?:openpty|forkpty|dup2))\\b"
+    },
+    {
+      "id": "PY-RCE-012",
+      "title": "Interactive Python console / code runner",
+      "severity": "high",
+      "cwe": "CWE-94",
+      "description": "The code module can compile and run interactive Python.",
+      "calls": [
+        "code.interact",
+        "code.InteractiveConsole",
+        "code.InteractiveInterpreter",
+        "code.compile_command"
+      ],
+      "regex": "\\bcode\\s*\\.\\s*(?:interact|InteractiveConsole|InteractiveInterpreter|compile_command)\\b"
+    },
+    {
+      "id": "PY-RCE-013",
+      "title": "Builtins tampering / escape",
+      "severity": "high",
+      "cwe": "CWE-94",
+      "description": "Direct access to __builtins__ is often used to reach eval, exec or import machinery.",
+      "calls": [
+        "builtins.eval",
+        "builtins.exec",
+        "builtins.compile",
+        "builtins.__import__",
+        "__builtins__.eval",
+        "__builtins__.exec",
+        "__builtins__.compile",
+        "__builtins__.__import__"
+      ],
+      "regex": "\\b__builtins__\\b"
+    },
+    {
+      "id": "PY-RCE-020",
+      "title": "Reverse-shell payload signature",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Known /dev/tcp or interactive shell reverse-shell payload string.",
+      "source": "strings",
+      "regex": "/dev/tcp/[^\\s'\\\"\\\\)]+|\\b(?:ba)?sh\\s+-i\\s+>&\\s*\\d"
+    },
+    {
+      "id": "PY-RCE-021",
+      "title": "Netcat/socat shell payload signature",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Known netcat/socat command shell payload pattern.",
+      "source": "strings",
+      "regex": "\\b(?:nc|ncat|netcat)\\b[^\\n]{0,100}\\s-e\\s+(?:/bin/)?(?:ba)?sh\\b|\\bsocat\\b[^\\n]{0,100}\\bexec:[^\\n]*"
+    },
+    {
+      "id": "PY-RCE-022",
+      "title": "Download-and-pipe-to-shell payload signature",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Known curl/wget payload piped into a shell.",
+      "source": "strings",
+      "regex": "\\b(?:curl|wget)\\b[^\\n]{0,200}\\|\\s*(?:sudo\\s+)?(?:env\\s+)?(?:ba|z|da|k)?sh\\b"
+    },
+    {
+      "id": "PY-RCE-023",
+      "title": "Fork bomb payload signature",
+      "severity": "critical",
+      "cwe": "CWE-400",
+      "description": "Classic shell fork bomb payload.",
+      "source": "strings",
+      "regex": ":\\(\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:"
+    },
+    {
+      "id": "PY-RCE-024",
+      "title": "Destructive rm -rf / payload signature",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "Recursive force-delete targeting the filesystem root.",
+      "source": "strings",
+      "regex": "\\brm\\s+-[a-zA-Z]*r[a-zA-Z]*\\s+/(?:$|[\\s*'\\\")|&;])"
+    },
+    {
+      "id": "PY-RCE-025",
+      "title": "Encoded PowerShell payload signature",
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "description": "PowerShell encoded command execution payload.",
+      "flags": "i",
+      "source": "strings",
+      "regex": "\\bpowershell(?:\\.exe)?\\b[^\\n]{0,160}-(?:enc|encodedcommand)\\b"
+    }
+  ],
+  "combo_rules": [
+    {
+      "id": "PY-RCE-015",
+      "title": "Obfuscated code execution (decoded payload + eval/exec)",
+      "severity": "critical",
+      "cwe": "CWE-506",
+      "description": "Decoding/obfuscation primitive used together with eval/exec/compile/__import__.",
+      "requires": [
+        "\\b(?:base64|codecs|binascii|zlib|marshal|pickle|bytes|bytearray)\\s*\\.\\s*(?:b64decode|b32decode|a85decode|decode|decompress|unhexlify|fromhex)\\s*\\(|\\bbytes\\s*\\(\\s*fromhex\\s*=|\\bbytearray\\s*\\(\\s*fromhex\\s*=",
+        "(?<![.\\w])(?:eval|exec|execfile)\\s*\\(|\\b__import__\\s*\\("
+      ]
+    }
+  ]
+}

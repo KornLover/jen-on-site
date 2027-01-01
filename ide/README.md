@@ -83,7 +83,11 @@ unless the textarea gets the same treatment.
 ## Games integration
 
 - **Upload to Games** (`#ideUploadGame`) posts the current project files to
-  `/games.php` (the game name is prompted). Server-executable files such as
-  `.php`/`.py` are skipped because `games.php` rejects them.
-- The Game Archive page (`/users/archive.html`) has **Create a game** buttons
-  that open this IDE.
+  `/games.php` (the game name is prompted). Python `.py` files are included
+  and checked server-side against the RCE signature database before storage;
+  other server-executable files (`.php`, `.pyc`, `.sh`, etc.) are skipped
+  because `games.php` rejects them. Similarity matches are shown as
+  “Change line ___ — too similar to a common exploit” warnings and the upload
+  still goes through; exact exploit-payload signatures are blocked.
+- The Game Archive page (`/users/archive.html`) has a **Create a game** button
+  that opens this IDE.

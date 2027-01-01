@@ -20,6 +20,11 @@
  * validated server-side by asking the local Flask API (`/api/me`). No
  * identity is trusted from the request body. Uploaded files are stored
  * outside the PHP-executable path and delivered as attachments.
+ *
+ * Python source (.py) is the one executable-ish extension allowed: each
+ * staged .py upload is checked against games-rce-patterns.json before
+ * anything is written. Clean files are recorded in meta.json's python_scan;
+ * anything matching the RCE database is rejected without storing the game.
  */
 declare(strict_types=1);
 
@@ -27,6 +32,8 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
+
+require_once __DIR__ . '/games-rce-scan.php';
 
 const GAME_ROOT = __DIR__ . '/uploads/games';
 const MAX_FILES_PER_UPLOAD = 64;
@@ -42,17 +49,18 @@ function respond(bool $ok, array $data = []): void
     if (!headers_sent()) {
         header('Content-Type: application/json; charset=utf-8');
     }
+    $payload = $ok ? $data : array_merge($data, ['error' => $data['error'] ?? 'Unknown error']);
     echo json_encode(
-        array_merge(['ok' => $ok], $ok ? $data : ['error' => $data['error'] ?? 'Unknown error']),
+        array_merge(['ok' => $ok], $payload),
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
     );
     exit;
 }
 
-function fail(string $msg, int $code = 400): void
+function fail(string $msg, int $code = 400, array $extra = []): void
 {
     http_response_code($code);
-    respond(false, ['error' => $msg]);
+    respond(false, array_merge($extra, ['error' => $msg]));
 }
 
 /* ───────────────────────── small HTTP client (PHP -> site API) ───────────────────────── */
@@ -300,7 +308,7 @@ function sanitize_relpath(string $raw): ?string
         if ($p === '' || $p === '.' || $p === '..') {
             return null;
         }
-        if (preg_match('/\.(php\d*|phtml|phar|cgi|pl|py|rb|sh|bash|asp|aspx|jsp|shtml)$/i', $p)) {
+        if (preg_match('/\.(php\d*|phtml|phar|cgi|pl|pyw|pyc|pyo|pyd|rb|sh|bash|asp|aspx|jsp|shtml)$/i', $p)) {
             return null; // never accept server-executable file types
         }
         if (strlen($p) > 150) {
@@ -486,16 +494,46 @@ function build_game_entry(string $ownerDir, string $gameDir): array
         $updated = time();
     }
 
+    $pythonScan = null;
+    if (is_array($meta['python_scan'] ?? null)) {
+        $scanFiles = is_array($meta['python_scan']['files'] ?? null) ? $meta['python_scan']['files'] : [];
+        $scanWarnings = 0;
+        foreach ($scanFiles as $scanFile) {
+            if (!is_array($scanFile)) {
+                continue;
+            }
+            if (is_array($scanFile['findings'] ?? null)) {
+                $scanWarnings += count($scanFile['findings']);
+            }
+            if (!empty($scanFile['parse_error'])) {
+                $scanWarnings++;
+            }
+        }
+        $scanStatus = (string)($meta['python_scan']['status'] ?? 'passed');
+        if ($scanWarnings > 0) {
+            $scanStatus = 'warned';
+        }
+        $pythonScan = [
+            'status'     => $scanStatus,
+            'files'      => count($scanFiles),
+            'warnings'   => $scanWarnings,
+            'scanner'    => (string)($meta['python_scan']['scanner'] ?? 'python-ast+rce-db'),
+            'db_version' => $meta['python_scan']['db_version'] ?? null,
+            'scanned_at' => is_int($meta['python_scan']['scanned_at'] ?? null) ? $meta['python_scan']['scanned_at'] : null,
+        ];
+    }
+
     return [
-        'owner'      => $owner,
-        'owner_name' => $ownerName,
-        'owner_id'   => $ownerId,
-        'folder'     => $folder,
-        'title'      => $title,
-        'thumbnail'  => $thumb,
-        'updated'    => $updated,
-        'files'      => $files,
-        'file_count' => count($files),
+        'owner'       => $owner,
+        'owner_name'  => $ownerName,
+        'owner_id'    => $ownerId,
+        'folder'      => $folder,
+        'title'       => $title,
+        'thumbnail'   => $thumb,
+        'updated'     => $updated,
+        'files'       => $files,
+        'file_count'  => count($files),
+        'python_scan' => $pythonScan,
     ];
 }
 
@@ -637,6 +675,59 @@ function handle_upload(array $user): void
         }
     }
 
+    // ── staged Python RCE scan (before any file is moved into the archive) ──
+    // Heuristic code-similarity matches are warnings (the game still uploads
+    // and the flagged lines are recorded in meta.json). Known exploit payload
+    // signatures (block_rule_ids) and unreadable/unscannable files fail closed.
+    $scannedPython = [];
+    $scanWarnings = [];
+    foreach ($valid as $item) {
+        if (strtolower(pathinfo($item['rel'], PATHINFO_EXTENSION)) !== 'py') {
+            continue;
+        }
+        $scan = game_python_scan_upload($item['tmp']);
+        if (empty($scan['ok'])) {
+            fail(game_python_scan_failure_message($scan, $item['rel']), 422, ['scan' => $scan]);
+        }
+        $warnedFindings = [];
+        $blocked = false;
+        foreach (($scan['findings'] ?? []) as $finding) {
+            if (!is_array($finding)) {
+                continue;
+            }
+            if (game_python_scan_is_blocked_finding($scan, $finding)) {
+                $blocked = true;
+                break;
+            }
+            $warnedFindings[] = [
+                'rule_id'  => (string)($finding['rule_id'] ?? 'PY-RCE'),
+                'title'    => (string)($finding['title'] ?? 'suspicious pattern'),
+                'severity' => (string)($finding['severity'] ?? 'high'),
+                'cwe'      => (string)($finding['cwe'] ?? ''),
+                'line'     => max(1, (int)($finding['line'] ?? 1)),
+                'excerpt'  => (string)($finding['excerpt'] ?? ''),
+            ];
+        }
+        if ($blocked) {
+            fail(game_python_scan_block_message($scan, $item['rel']), 422, ['scan' => $scan]);
+        }
+        foreach (game_python_scan_warning_messages($scan, $item['rel']) as $warning) {
+            $scanWarnings[] = $warning;
+        }
+        $hasWarning = count($warnedFindings) > 0 || !empty($scan['parse_error']);
+        $hash = @hash_file('sha256', $item['tmp']);
+        $scannedPython[] = [
+            'path'          => $item['rel'],
+            'sha256'        => is_string($hash) ? $hash : '',
+            'status'        => $hasWarning ? 'warned' : 'passed',
+            'scanner'       => (string)$scan['scanner'],
+            'db_version'    => $scan['db_version'],
+            'rules_checked' => (int)$scan['rules_checked'],
+            'findings'      => $warnedFindings,
+            'parse_error'   => (string)($scan['parse_error'] ?? ''),
+        ];
+    }
+
     // ── write ──
     ensure_dir(GAME_ROOT);
     ensure_dir($ownerDir);
@@ -680,13 +771,61 @@ function handle_upload(array $user): void
         'created' => (is_array($oldMeta) && isset($oldMeta['created']) && is_int($oldMeta['created'])) ? $oldMeta['created'] : $now,
         'updated' => $now,
     ];
+    if ($scannedPython || (is_array($oldMeta) && is_array($oldMeta['python_scan'] ?? null))) {
+        $scanFiles = [];
+        if (is_array($oldMeta) && is_array($oldMeta['python_scan']['files'] ?? null)) {
+            foreach ($oldMeta['python_scan']['files'] as $oldScan) {
+                if (is_array($oldScan) && is_string($oldScan['path'] ?? null) && $oldScan['path'] !== '') {
+                    $scanFiles[$oldScan['path']] = $oldScan;
+                }
+            }
+        }
+        foreach ($scannedPython as $newScan) {
+            $scanFiles[$newScan['path']] = $newScan;
+        }
+        $latestScan = $scannedPython ? $scannedPython[count($scannedPython) - 1] : null;
+        $anyWarned = false;
+        $warningCount = 0;
+        foreach ($scanFiles as $scanFile) {
+            if (!is_array($scanFile)) {
+                continue;
+            }
+            if (($scanFile['status'] ?? '') === 'warned' || !empty($scanFile['parse_error'])) {
+                $anyWarned = true;
+            }
+            if (is_array($scanFile['findings'] ?? null)) {
+                $warningCount += count($scanFile['findings']);
+            }
+            if (!empty($scanFile['parse_error'])) {
+                $warningCount++;
+            }
+        }
+        if ($warningCount > 0) {
+            $anyWarned = true;
+        }
+        $meta['python_scan'] = [
+            'status'     => $anyWarned ? 'warned' : 'passed',
+            'warnings'   => $warningCount,
+            'scanner'    => $latestScan ? $latestScan['scanner'] : (string)($oldMeta['python_scan']['scanner'] ?? 'python-ast+rce-db'),
+            'db_version' => $latestScan ? $latestScan['db_version'] : ($oldMeta['python_scan']['db_version'] ?? null),
+            'scanned_at' => $now,
+            'files'      => array_values($scanFiles),
+        ];
+    }
     @file_put_contents($metaPath, json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
 
-    respond(true, [
+    $response = [
         'game' => build_game_entry($ownerDir, $gameDir),
         'user' => $user['name'],
         'uid'  => $user['uid'],
-    ]);
+    ];
+    if ($scannedPython) {
+        $response['scanned_python'] = count($scannedPython);
+    }
+    if ($scanWarnings) {
+        $response['warnings'] = $scanWarnings;
+    }
+    respond(true, $response);
 }
 
 /* ───────────────────────── secure download ───────────────────────── */

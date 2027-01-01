@@ -1,0 +1,302 @@
+<?php
+/**
+ * Staged Python upload scanner wrapper for the Game Archive.
+ *
+ * Runs games-rce-scan.py in an isolated Python process (-I -S) with a
+ * short timeout, reading the uploaded file only for ast.parse()/regex
+ * checks — nothing from the upload is ever imported or executed.
+ * Fails CLOSED: if the scanner cannot run, the .py upload is rejected.
+ */
+declare(strict_types=1);
+
+const GAME_PY_SCANNER_PYTHON = '/usr/bin/python3';
+const GAME_PY_SCANNER_TIMEOUT = 6.0;
+const GAME_PY_SCANNER_MAX_BYTES = 2 * 1024 * 1024;
+
+function game_python_scanner_script(): string
+{
+    return __DIR__ . '/games-rce-scan.py';
+}
+
+function game_python_scanner_db(): string
+{
+    return __DIR__ . '/games-rce-patterns.json';
+}
+
+function game_python_scan_upload(string $tmpPath): array
+{
+    $result = [
+        'ok'             => false,
+        'scanner'        => 'python-ast+rce-db',
+        'db_version'     => null,
+        'rules_checked'  => 0,
+        'mode'           => 'warn',
+        'block_rule_ids' => [],
+        'parse_error'    => '',
+        'findings'       => [],
+        'error'          => '',
+    ];
+
+    if (!is_file($tmpPath) || !is_readable($tmpPath)) {
+        $result['error'] = 'Uploaded file is not readable for scanning.';
+        return $result;
+    }
+    $size = @filesize($tmpPath);
+    if ($size === false) {
+        $result['error'] = 'Could not read Python file size for scanning.';
+        return $result;
+    }
+    if ($size > GAME_PY_SCANNER_MAX_BYTES) {
+        $result['error'] = 'Python file is larger than 2 MiB; too large to scan safely.';
+        return $result;
+    }
+    if (!function_exists('proc_open')) {
+        $result['error'] = 'Python scanner unavailable (proc_open is disabled on the server).';
+        return $result;
+    }
+    $script = game_python_scanner_script();
+    $db = game_python_scanner_db();
+    if (!is_file($script) || !is_file($db)) {
+        $result['error'] = 'Python scanner files are missing on the server.';
+        return $result;
+    }
+    if (!is_executable(GAME_PY_SCANNER_PYTHON)) {
+        $result['error'] = 'Python runtime is unavailable on the server.';
+        return $result;
+    }
+
+    $cmd = [
+        GAME_PY_SCANNER_PYTHON,
+        '-I',
+        '-S',
+        $script,
+        '--db',
+        $db,
+        '--file',
+        $tmpPath,
+    ];
+    $descriptors = [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ];
+    $pipes = [];
+    $proc = @proc_open($cmd, $descriptors, $pipes, null, [
+        'PATH' => '/usr/bin:/bin',
+        'LANG' => 'C.UTF-8',
+    ]);
+    if (!is_resource($proc)) {
+        $result['error'] = 'Could not start the Python scanner.';
+        return $result;
+    }
+
+    @fclose($pipes[0]);
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
+
+    $stdout = '';
+    $stderr = '';
+    $deadline = microtime(true) + GAME_PY_SCANNER_TIMEOUT;
+    $stopReason = '';
+
+    while (true) {
+        $read = [];
+        if (!feof($pipes[1])) {
+            $read[] = $pipes[1];
+        }
+        if (!feof($pipes[2])) {
+            $read[] = $pipes[2];
+        }
+        if (!$read) {
+            break;
+        }
+        $remaining = $deadline - microtime(true);
+        if ($remaining <= 0) {
+            $stopReason = 'timed out';
+            break;
+        }
+        $write = null;
+        $except = null;
+        $sec = (int)floor($remaining);
+        $usec = (int)(($remaining - $sec) * 1000000);
+        $ready = @stream_select($read, $write, $except, $sec, $usec);
+        if ($ready === false) {
+            $stopReason = 'stream error';
+            break;
+        }
+        if ($ready === 0) {
+            continue;
+        }
+        foreach ($read as $stream) {
+            $chunk = @fread($stream, 8192);
+            if ($chunk === false || $chunk === '') {
+                continue;
+            }
+            if ($stream === $pipes[1]) {
+                $stdout .= $chunk;
+                if (strlen($stdout) > 1024 * 1024) {
+                    $stopReason = 'output limit exceeded';
+                    break 2;
+                }
+            } else {
+                $stderr .= $chunk;
+                if (strlen($stderr) > 256 * 1024) {
+                    $stopReason = 'stderr limit exceeded';
+                    break 2;
+                }
+            }
+        }
+    }
+
+    if ($stopReason !== '') {
+        @proc_terminate($proc, 9);
+    }
+    foreach ($pipes as $pipe) {
+        if (is_resource($pipe)) {
+            @fclose($pipe);
+        }
+    }
+    $exitCode = @proc_close($proc);
+
+    if ($stopReason === 'timed out') {
+        $result['error'] = 'Python scan timed out.';
+        return $result;
+    }
+    if ($stopReason !== '') {
+        $result['error'] = 'Python scan failed (' . $stopReason . ').';
+        return $result;
+    }
+
+    $decoded = json_decode(trim($stdout), true);
+    if (!is_array($decoded)) {
+        $result['error'] = 'Python scanner returned an unreadable result'
+            . ($exitCode !== 0 ? ' (exit ' . $exitCode . ')' : '') . '.';
+        return $result;
+    }
+
+    $findings = [];
+    if (isset($decoded['findings']) && is_array($decoded['findings'])) {
+        foreach ($decoded['findings'] as $finding) {
+            if (!is_array($finding)) {
+                continue;
+            }
+            $findings[] = [
+                'rule_id'  => substr((string)($finding['rule_id'] ?? 'PY-RCE'), 0, 40),
+                'title'    => substr((string)($finding['title'] ?? 'Suspicious Python code'), 0, 160),
+                'severity' => substr((string)($finding['severity'] ?? 'high'), 0, 20),
+                'cwe'      => substr((string)($finding['cwe'] ?? ''), 0, 30),
+                'line'     => max(1, (int)($finding['line'] ?? 1)),
+                'excerpt'  => substr((string)($finding['excerpt'] ?? ''), 0, 200),
+                'detail'   => substr((string)($finding['detail'] ?? ''), 0, 300),
+            ];
+            if (count($findings) >= 60) {
+                break;
+            }
+        }
+    }
+
+    $error = isset($decoded['error']) ? (string)$decoded['error'] : '';
+    $mode = (isset($decoded['enforcement']) && $decoded['enforcement'] === 'block') ? 'block' : 'warn';
+    $blockRuleIds = [];
+    if (isset($decoded['block_rule_ids']) && is_array($decoded['block_rule_ids'])) {
+        foreach ($decoded['block_rule_ids'] as $rid) {
+            if (is_string($rid) && $rid !== '') {
+                $blockRuleIds[] = substr($rid, 0, 40);
+            }
+        }
+    }
+    $result['scanner'] = is_string($decoded['scanner'] ?? null)
+        ? substr($decoded['scanner'], 0, 80)
+        : 'python-ast+rce-db';
+    $result['db_version'] = $decoded['db_version'] ?? null;
+    $result['rules_checked'] = (int)($decoded['rules_checked'] ?? 0);
+    $result['mode'] = $mode;
+    $result['block_rule_ids'] = $blockRuleIds;
+    $result['parse_error'] = isset($decoded['parse_error']) ? substr((string)$decoded['parse_error'], 0, 300) : '';
+    $result['findings'] = $findings;
+    $result['error'] = $error;
+    // ok means "the scanner finished its check"; findings and parse errors are
+    // policy warnings evaluated by handle_upload via mode/block_rule_ids.
+    $result['ok'] = $error === '';
+    return $result;
+}
+
+function game_python_scan_finding_message(array $finding): string
+{
+    $line = max(1, (int)($finding['line'] ?? 1));
+    $rid = (string)($finding['rule_id'] ?? 'PY-RCE');
+    $title = (string)($finding['title'] ?? 'suspicious pattern');
+    $excerpt = trim((string)($finding['excerpt'] ?? ''));
+    $msg = 'Change line ' . $line . ' — too similar to a common exploit ('
+        . $title . ', ' . $rid . ')';
+    if ($excerpt !== '') {
+        $msg .= ': ' . $excerpt;
+    }
+    return $msg;
+}
+
+function game_python_scan_is_blocked_finding(array $scan, array $finding): bool
+{
+    if (($scan['mode'] ?? 'warn') === 'block') {
+        return true;
+    }
+    $rid = (string)($finding['rule_id'] ?? '');
+    $blocked = is_array($scan['block_rule_ids'] ?? null) ? $scan['block_rule_ids'] : [];
+    return $rid !== '' && in_array($rid, $blocked, true);
+}
+
+function game_python_scan_warning_messages(array $scan, string $relPath): array
+{
+    $messages = [];
+    foreach (($scan['findings'] ?? []) as $finding) {
+        if (!is_array($finding)) {
+            continue;
+        }
+        if (!game_python_scan_is_blocked_finding($scan, $finding)) {
+            $messages[] = 'In ' . $relPath . ': ' . game_python_scan_finding_message($finding);
+        }
+    }
+    if (!empty($scan['parse_error'])) {
+        $messages[] = 'In ' . $relPath . ': ' . (string)$scan['parse_error'] . '.';
+    }
+    return $messages;
+}
+
+function game_python_scan_block_message(array $scan, string $relPath): string
+{
+    $blocked = [];
+    foreach (($scan['findings'] ?? []) as $finding) {
+        if (is_array($finding) && game_python_scan_is_blocked_finding($scan, $finding)) {
+            $blocked[] = $finding;
+        }
+    }
+    if (!$blocked) {
+        return game_python_scan_failure_message($scan, $relPath);
+    }
+    $bits = [];
+    foreach (array_slice($blocked, 0, 4) as $finding) {
+        $bits[] = game_python_scan_finding_message($finding);
+    }
+    $more = count($blocked) > 4 ? ' (+' . (count($blocked) - 4) . ' more)' : '';
+    return 'Python file "' . $relPath . '" was blocked because it matches a known exploit signature. '
+        . implode('; ', $bits) . $more . '.';
+}
+
+function game_python_scan_failure_message(array $scan, string $relPath): string
+{
+    $findings = is_array($scan['findings'] ?? null) ? $scan['findings'] : [];
+    if ($findings) {
+        $bits = [];
+        foreach (array_slice($findings, 0, 4) as $finding) {
+            $rid = (string)($finding['rule_id'] ?? 'PY-RCE');
+            $title = (string)($finding['title'] ?? 'dangerous pattern');
+            $line = isset($finding['line']) ? ' line ' . (int)$finding['line'] : '';
+            $bits[] = $rid . $line . ' — ' . $title;
+        }
+        $extra = count($findings) > 4 ? ' (+' . (count($findings) - 4) . ' more)' : '';
+        return 'Python file "' . $relPath . '" was staged but blocked by the RCE scanner: '
+            . implode('; ', $bits) . $extra . '.';
+    }
+    $err = (string)($scan['error'] ?? 'unknown scan error');
+    return 'Python file "' . $relPath . '" could not be scanned: ' . $err;
+}
