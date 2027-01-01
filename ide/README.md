@@ -20,8 +20,11 @@ type root.
 HTML, CSS, JavaScript, TypeScript, JSON, Python, PHP, Markdown, SQL, and plain
 text. HTML/CSS/JS/TS run in the sandboxed preview, Markdown renders a preview,
 JSON validates/pretty-prints in the console, and Python runs in the browser via
-Pyodide loaded on demand from a CDN (fails gracefully offline). PHP/SQL/plain
-text are highlighted/editable only.
+Pyodide loaded on demand from a CDN (fails gracefully offline). The console is
+two-way on desktop and mobile: it accepts Python 3 or JavaScript snippets,
+`python3 -c "..."`, `python3 main.py`, `node -e "..."`, `node app.js`, plus
+`ls`, `cat <file>`, `pwd`, `echo`, `clear`, and `help`. PHP/SQL/plain text are
+highlighted/editable only.
 
 ## Divisions (for styling)
 
@@ -37,7 +40,7 @@ Each major section is an element with an `id`, a semantic class, and a
 | Editor | `#ideEditorRegion.ide-editor-region` | Tabs (`#ideTabs`) + editor (`#ideEditor`) |
 | Gutter | `#ideGutter.ide-gutter` | Line numbers (`#ideGutterInner`) |
 | Code layers | `.ide-code` → `#ideHighlight` + `#ideInput` | Highlight `<pre>` behind the `<textarea>` |
-| Console | `#ideConsole.ide-console` | `#ideConsoleOutput`, `#ideConsoleClear` |
+| Console | `#ideConsole.ide-console` | `#ideConsoleOutput`, `#ideConsoleForm`, `#ideConsoleInput`, `#ideConsoleLang`, `#ideConsoleClear`, `#ideConsoleCollapse` |
 | Preview | `#idePreviewPane.ide-preview` | `#idePreviewLabel`, `#idePreviewFrame` |
 | Statusbar | `#ideStatusbar.ide-statusbar` | File, language, Ln/Col, size, save state |
 

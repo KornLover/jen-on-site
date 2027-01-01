@@ -123,6 +123,15 @@
             </div>
           </div>
           <div class="ide-console__output" id="ideConsoleOutput" role="log" aria-live="polite"></div>
+          <form class="ide-console__form" id="ideConsoleForm" autocomplete="off">
+            <span class="ide-console__prompt" aria-hidden="true">›</span>
+            <input class="ide-console__input" id="ideConsoleInput" type="text" name="command" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Python 3 snippet — or help" aria-label="Console command input">
+            <select class="ide-console__lang" id="ideConsoleLang" aria-label="Console language">
+              <option value="python">Python 3</option>
+              <option value="js">JS</option>
+            </select>
+            <button class="ide-btn ide-btn--small" id="ideConsoleRun" type="submit">Run</button>
+          </form>
           <div class="ide-splitter ide-splitter--console" id="ideSplitConsole" role="separator" aria-orientation="horizontal" aria-label="Resize console" tabindex="0"></div>
         </section>
 

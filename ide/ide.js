@@ -408,6 +408,10 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   const topbarActions = $("ideTopbarActions");
   const consolePane = $("ideConsole");
   const consoleCollapseBtn = $("ideConsoleCollapse");
+  const consoleForm = $("ideConsoleForm");
+  const consoleInput = $("ideConsoleInput");
+  const consoleLang = $("ideConsoleLang");
+  const consoleRunBtn = $("ideConsoleRun");
 
   const state = {
     files: [],
@@ -686,6 +690,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     renderTabs();
     renderEditorDecorations();
     updateStatus();
+    syncConsoleLanguage(f);
     renderPreviewForActive();
     saveProject(true);
     input.focus();
@@ -1018,11 +1023,62 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     previewFrame.srcdoc = doc;
   }
 
+  const jsConsoleRuns = new Map();
+
   window.addEventListener("message", (e) => {
     const d = e.data;
-    if (!d || d.source !== "jen-ide-preview") return;
-    appendConsole(d.level || "log", d.text || "");
+    if (!d) return;
+    if (d.source === "jen-ide-preview") {
+      appendConsole(d.level || "log", d.text || "");
+      return;
+    }
+    if (d.source === "jen-console-snippet") {
+      if (d.level === "done") {
+        const item = jsConsoleRuns.get(d.token);
+        if (item) {
+          jsConsoleRuns.delete(d.token);
+          if (item.frame.parentNode) item.frame.parentNode.removeChild(item.frame);
+          item.resolve();
+        }
+      } else if (d.level === "result") {
+        appendConsole("log", "← " + (d.text || ""));
+      } else {
+        appendConsole(d.level || "log", d.text || "");
+      }
+    }
   });
+
+  /* ── console language + history ──────────────────────────────── */
+
+  let consoleLangManual = false;
+  const consoleHistory = [];
+  let consoleHistoryIndex = 0;
+
+  function updateConsolePlaceholder() {
+    if (!consoleInput || !consoleLang) return;
+    consoleInput.placeholder = consoleLang.value === "js"
+      ? "JavaScript snippet — or help"
+      : "Python 3 snippet — or help";
+  }
+
+  function syncConsoleLanguage(file) {
+    if (!consoleLang || consoleLangManual) return;
+    const webLangs = ["html", "css", "javascript", "typescript", "json"];
+    consoleLang.value = file && webLangs.includes(file.language) ? "js" : "python";
+    updateConsolePlaceholder();
+  }
+
+  function stripShellQuotes(value) {
+    let text = String(value || "").trim();
+    if (text.length >= 2) {
+      const first = text.charAt(0);
+      const last = text.charAt(text.length - 1);
+      if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+        text = text.slice(1, -1);
+      }
+    }
+    return text;
+  }
 
   /* ── runners ─────────────────────────────────────────────────── */
 
@@ -1046,27 +1102,212 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     return state.pyodideLoading;
   }
 
+  async function ensurePythonRuntime() {
+    const load = await loadPyodideRuntime();
+    if (!state.pyodide) {
+      state.pyodide = await load({ indexURL: PYODIDE_BASE });
+    }
+    const py = state.pyodide;
+    py.setStdout({ batched: (s) => appendConsole("log", s) });
+    py.setStderr({ batched: (s) => appendConsole("error", s) });
+    return py;
+  }
+
+  let pythonQueue = Promise.resolve();
+
+  function executePython(code, opts) {
+    const options = opts || {};
+    const job = async () => {
+      if (!state.pyodide) {
+        appendConsole("system", "Loading Python runtime (first run downloads Pyodide)…");
+      } else if (options.loading !== false) {
+        appendConsole("system", "▶ Python");
+      }
+      try {
+        const py = await ensurePythonRuntime();
+        const result = await py.runPythonAsync(code);
+        if (result !== undefined && result !== null) {
+          appendConsole("log", String(result));
+          if (typeof result.destroy === "function") result.destroy();
+        }
+      } catch (err) {
+        appendConsole("error", err && err.message ? err.message : String(err));
+      }
+    };
+    const next = pythonQueue.then(job, job);
+    pythonQueue = next.catch(() => {});
+    return next;
+  }
+
   async function runPython(code) {
     runBtn.disabled = true;
-    appendConsole("system", "Loading Python runtime (first run downloads Pyodide)…");
     try {
-      const load = await loadPyodideRuntime();
-      if (!state.pyodide) {
-        state.pyodide = await load({ indexURL: PYODIDE_BASE });
-      }
-      const py = state.pyodide;
-      py.setStdout({ batched: (s) => appendConsole("log", s) });
-      py.setStderr({ batched: (s) => appendConsole("error", s) });
-      const result = await py.runPythonAsync(code);
-      if (result !== undefined && result !== null) {
-        appendConsole("log", String(result));
-        if (typeof result.destroy === "function") result.destroy();
-      }
-    } catch (err) {
-      appendConsole("error", err && err.message ? err.message : String(err));
+      await executePython(code, { loading: true });
     } finally {
       runBtn.disabled = false;
     }
+  }
+
+  function runJsSnippet(code) {
+    if (!code.trim()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const token = "jsrun-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const safeCode = JSON.stringify(code).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("aria-hidden", "true");
+      frame.style.display = "none";
+      jsConsoleRuns.set(token, { frame, resolve });
+      frame.srcdoc = `<!DOCTYPE html><html><body><script>
+(function () {
+  var TOKEN = ${JSON.stringify(token)};
+  function fmt(v) {
+    if (typeof v === "string") return v;
+    if (v instanceof Error) return v.stack || v.message;
+    try { return JSON.stringify(v); } catch (e) { return String(v); }
+  }
+  function send(level, text) {
+    parent.postMessage({ source: "jen-console-snippet", token: TOKEN, level: level, text: text }, "*");
+  }
+  ["log", "info", "warn", "error", "debug"].forEach(function (level) {
+    var orig = console[level] ? console[level].bind(console) : function () {};
+    console[level] = function () {
+      send(level === "debug" ? "log" : level, Array.prototype.map.call(arguments, fmt).join(" "));
+      orig.apply(console, arguments);
+    };
+  });
+  window.addEventListener("error", function (e) {
+    send("error", e.message + (e.lineno ? " (line " + e.lineno + ")" : ""));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e.reason;
+    send("error", "Unhandled rejection: " + (r && r.message ? r.message : r));
+  });
+  (async function () {
+    try {
+      var AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      var fn;
+      var source = ${safeCode};
+      try {
+        fn = new AsyncFunction("return (" + source + "\\n);");
+      } catch (e) {
+        fn = new AsyncFunction(source);
+      }
+      var result = await fn();
+      if (result !== undefined) send("result", fmt(result));
+    } catch (err) {
+      send("error", err && err.message ? err.message : String(err));
+    } finally {
+      send("done", "");
+    }
+  })();
+})();
+<\/script></body></html>`;
+      document.body.appendChild(frame);
+    });
+  }
+
+  async function submitConsoleLine(raw) {
+    const line = String(raw || "").trim();
+    if (!line) return;
+    consoleHistory.push(line);
+    if (consoleHistory.length > 100) consoleHistory.shift();
+    consoleHistoryIndex = consoleHistory.length;
+    appendConsole("system", "› " + line);
+
+    const setLang = (lang) => {
+      if (!consoleLang) return;
+      consoleLang.value = lang;
+      updateConsolePlaceholder();
+    };
+
+    if (/^(?:clear|cls)$/i.test(line)) {
+      clearConsole();
+      return;
+    }
+    if (/^help$/i.test(line)) {
+      appendConsole("system", [
+        "Console commands:",
+        "  python3 -c \"print(2+2)\"   run a Python 3 snippet",
+        "  python3 main.py            run a project .py file",
+        "  node -e \"console.log(1)\"    run a JavaScript snippet",
+        "  node app.js                run a project .js file",
+        "  ls · cat <file> · pwd · echo <text> · clear · help",
+        "Or pick Python 3 / JS in the console and type code directly.",
+      ].join("\n"));
+      return;
+    }
+    if (/^pwd$/i.test(line)) {
+      appendConsole("log", "/project");
+      return;
+    }
+    if (/^ls$/i.test(line)) {
+      appendConsole("log", state.files.map((f) => f.name).join("\n") || "(no files)");
+      return;
+    }
+    let m = line.match(/^cat\s+(.+)$/is);
+    if (m) {
+      const target = fileByName(m[1].trim().replace(/^\.\//, ""));
+      if (!target) appendConsole("error", `No such file: ${m[1].trim()}`);
+      else appendConsole("log", target.content);
+      return;
+    }
+    m = line.match(/^(?:python3?|py)\s+-c\s+([\s\S]+)$/i);
+    if (m) {
+      setLang("python");
+      await executePython(stripShellQuotes(m[1]), { loading: false });
+      return;
+    }
+    m = line.match(/^(?:python3?|py)\s+(\S+\.py)$/i);
+    if (m) {
+      const target = fileByName(m[1].replace(/^\.\//, ""));
+      if (!target) appendConsole("error", `No such Python file: ${m[1]}`);
+      else await executePython(target.content, { loading: false });
+      return;
+    }
+    if (/^(?:python3?|py)$/i.test(line)) {
+      setLang("python");
+      appendConsole("system", "Python 3 mode — type Python and press Enter.");
+      return;
+    }
+    m = line.match(/^(?:node|js)\s+-e\s+([\s\S]+)$/i);
+    if (m) {
+      setLang("js");
+      await runJsSnippet(stripShellQuotes(m[1]));
+      return;
+    }
+    m = line.match(/^(?:node|js)\s+(\S+\.(?:js|mjs|ts))$/i);
+    if (m) {
+      const target = fileByName(m[1].replace(/^\.\//, ""));
+      if (!target) appendConsole("error", `No such JavaScript file: ${m[1]}`);
+      else await runJsSnippet(target.content);
+      return;
+    }
+    if (/^(?:node|js)$/i.test(line)) {
+      setLang("js");
+      appendConsole("system", "JavaScript mode — type JS and press Enter.");
+      return;
+    }
+    m = line.match(/^echo\s+([\s\S]*)$/i);
+    if (m) {
+      appendConsole("log", stripShellQuotes(m[1]));
+      return;
+    }
+    m = line.match(/^python3?\s+([\s\S]+)$/i);
+    if (m) {
+      setLang("python");
+      await executePython(stripShellQuotes(m[1]), { loading: false });
+      return;
+    }
+    m = line.match(/^node\s+([\s\S]+)$/i);
+    if (m) {
+      setLang("js");
+      await runJsSnippet(stripShellQuotes(m[1]));
+      return;
+    }
+    const lang = consoleLang ? consoleLang.value : "python";
+    if (lang === "js") await runJsSnippet(line);
+    else await executePython(line, { loading: false });
   }
 
   function runActive() {
@@ -1621,6 +1862,54 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   runBtn.addEventListener("click", runActive);
   $("ideConsoleClear").addEventListener("click", clearConsole);
 
+  if (consoleForm && consoleInput) {
+    consoleForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = consoleInput.value;
+      if (!raw.trim()) {
+        consoleInput.focus();
+        return;
+      }
+      consoleInput.value = "";
+      consoleInput.disabled = true;
+      if (consoleRunBtn) consoleRunBtn.disabled = true;
+      try {
+        await submitConsoleLine(raw);
+      } finally {
+        consoleInput.disabled = false;
+        if (consoleRunBtn) consoleRunBtn.disabled = false;
+        consoleInput.focus();
+      }
+    });
+    consoleInput.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        if (!consoleHistory.length) return;
+        e.preventDefault();
+        consoleHistoryIndex = Math.max(0, consoleHistoryIndex - 1);
+        consoleInput.value = consoleHistory[consoleHistoryIndex] || "";
+        const end = consoleInput.value.length;
+        setTimeout(() => { try { consoleInput.setSelectionRange(end, end); } catch (err) {} }, 0);
+      } else if (e.key === "ArrowDown") {
+        if (!consoleHistory.length) return;
+        e.preventDefault();
+        if (consoleHistoryIndex < consoleHistory.length) consoleHistoryIndex++;
+        consoleInput.value = consoleHistoryIndex < consoleHistory.length
+          ? consoleHistory[consoleHistoryIndex]
+          : "";
+      }
+    });
+  }
+  if (consoleLang) {
+    consoleLang.addEventListener("change", () => {
+      consoleLangManual = true;
+      updateConsolePlaceholder();
+      const label = consoleLang.value === "js" ? "JavaScript" : "Python 3";
+      appendConsole("system", `Console language: ${label}`);
+      if (consoleInput) consoleInput.focus();
+    });
+    updateConsolePlaceholder();
+  }
+
   if (themeSelect) {
     themeSelect.addEventListener("change", () => {
       const next = THEMES.includes(themeSelect.value) ? themeSelect.value : "pink";
@@ -1786,6 +2075,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     input.value = bootFile.content;
     renderEditorDecorations();
     updateStatus();
+    syncConsoleLanguage(bootFile);
   }
   renderPreview();
   clearConsole();

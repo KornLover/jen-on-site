@@ -410,6 +410,7 @@ html[data-ide-theme="dark"] body.ide-page { background: #090b10; }
   grid-template-rows: minmax(0, 1fr) auto;
 }
 .ide-console--collapsed .ide-console__output,
+.ide-console--collapsed .ide-console__form,
 .ide-console--collapsed .ide-splitter--console {
   display: none;
 }
@@ -857,6 +858,56 @@ html[data-ide-theme="dark"] body.ide-page { background: #090b10; }
 .ide-console__line--error { color: var(--ide-red); }
 .ide-console__line--system { color: var(--ide-muted); font-style: italic; }
 
+.ide-console__form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 9px 6px 11px;
+  border-top: 1px solid var(--ide-border);
+  background: var(--ide-surface-2);
+}
+.ide-console__form:focus-within {
+  box-shadow: inset 0 1px 0 var(--ide-accent);
+}
+.ide-console__prompt {
+  color: var(--ide-accent);
+  font-family: var(--ide-font-code);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+}
+.ide-console__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ide-text);
+  font-family: var(--ide-font-code);
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 3px 0;
+}
+.ide-console__input::placeholder { color: var(--ide-muted); }
+.ide-console__lang {
+  flex: 0 0 auto;
+  max-width: 92px;
+  padding: 3px 5px;
+  border: 1px solid var(--ide-border);
+  border-radius: 7px;
+  background: var(--ide-surface);
+  color: var(--ide-text);
+  font-family: var(--ide-font-code);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ide-console__form .ide-btn {
+  flex: 0 0 auto;
+}
+
 /* ── 7. PREVIEW ──────────────────────────────────────────────────── */
 .ide-preview {
   display: flex;
@@ -1116,6 +1167,22 @@ html[data-ide-theme="dark"] body.ide-page { background: #090b10; }
   .ide-console--collapsed {
     flex: 0 0 auto;
     height: auto;
+  }
+  .ide-console__input {
+    font-size: 16px;
+  }
+  .ide-console__form {
+    gap: 5px;
+    padding: 4px 8px 5px 10px;
+  }
+  .ide-console__lang {
+    max-width: 78px;
+    font-size: 12px;
+    padding: 4px 4px;
+  }
+  .ide-console__form .ide-btn {
+    padding: 5px 9px;
+    font-size: 0.78rem;
   }
   .ide-gutter {
     flex: 0 0 34px;
