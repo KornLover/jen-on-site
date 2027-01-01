@@ -1269,23 +1269,76 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
       appendConsole("error", "None of these files can be uploaded to the Game Archive (server-executable file types are not accepted).");
       return;
     }
-    let suggested = "My Game";
-    if (f && f.language === "html") {
-      const titleMatch = f.content.match(/<title[^>]*>([^<]+)<\/title>/i);
-      if (titleMatch && titleMatch[1].trim()) suggested = titleMatch[1].trim().slice(0, 80);
-    } else if (f && f.name) {
-      suggested = f.name.replace(/\.[^.]+$/, "") || "My Game";
+
+    let target = null;
+    try {
+      const [whoRes, listRes] = await Promise.all([
+        fetch("/games.php?action=whoami", { credentials: "same-origin", headers: { Accept: "application/json" } }),
+        fetch("/games.php?action=list", { credentials: "same-origin", headers: { Accept: "application/json" } }),
+      ]);
+      const whoJson = await whoRes.json().catch(() => null);
+      const listJson = await listRes.json().catch(() => null);
+      if (whoJson && whoJson.signedIn && whoJson.user && listJson && listJson.ok && Array.isArray(listJson.games)) {
+        const myOwner = `${whoJson.user}:${whoJson.uid}`;
+        const me = String(whoJson.user).toLowerCase();
+        const editable = [];
+        for (const g of listJson.games) {
+          const collabs = Array.isArray(g.collaborators)
+            ? g.collaborators.map((c) => (typeof c === "string" ? c : (c && c.username) || "")).filter(Boolean)
+            : [];
+          const isOwner = g.owner === myOwner;
+          const isCollab = collabs.some((n) => String(n).toLowerCase() === me);
+          if (isOwner || isCollab) editable.push({ game: g, role: isOwner ? "owner" : "collaborator" });
+        }
+        if (editable.length) {
+          const lines = editable.slice(0, 40).map((item, i) =>
+            `${i + 1}. ${item.game.title} — @${item.game.owner_name} (${item.role})`
+          );
+          const pick = window.prompt(
+            `Upload to which game repo? Enter a number:\n0. New game\n\n${lines.join("\n")}`,
+            "0"
+          );
+          if (pick === null) return;
+          const choice = Number(pick.trim());
+          if (!Number.isInteger(choice) || choice < 0 || choice > editable.length) {
+            appendConsole("error", "Invalid game repo number.");
+            return;
+          }
+          if (choice > 0) target = editable[choice - 1];
+        }
+      }
+    } catch (err) {
+      appendConsole("error", "Could not load your game repos — uploading as a new/own game instead.");
     }
-    const raw = window.prompt("Game name for the archive", suggested);
-    if (raw === null) return;
-    const title = raw.trim();
-    if (!title) {
-      appendConsole("error", "Give the game a name first.");
-      return;
+
+    let title = "";
+    if (target) {
+      title = target.game.title;
+    } else {
+      let suggested = "My Game";
+      if (f && f.language === "html") {
+        const titleMatch = f.content.match(/<title[^>]*>([^<]+)<\/title>/i);
+        if (titleMatch && titleMatch[1].trim()) suggested = titleMatch[1].trim().slice(0, 80);
+      } else if (f && f.name) {
+        suggested = f.name.replace(/\.[^.]+$/, "") || "My Game";
+      }
+      const raw = window.prompt("Game name for the archive", suggested);
+      if (raw === null) return;
+      title = raw.trim();
+      if (!title) {
+        appendConsole("error", "Give the game a name first.");
+        return;
+      }
     }
 
     const fd = new FormData();
-    fd.append("game", title);
+    if (target) {
+      fd.append("target_owner", target.game.owner);
+      fd.append("target_folder", target.game.folder);
+      fd.append("game", target.game.title);
+    } else {
+      fd.append("game", title);
+    }
     for (const file of uploadable) {
       const blob = new Blob([file.content], { type: "text/plain;charset=utf-8" });
       fd.append("files[]", blob, file.name);
@@ -1293,7 +1346,10 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     }
 
     uploadGameBtn.disabled = true;
-    appendConsole("system", `Uploading “${title}” (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}) to Games…`);
+    const targetLabel = target
+      ? `to ${target.game.owner}/${target.game.folder} as ${target.role}`
+      : "to Games";
+    appendConsole("system", `Uploading “${title}” (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}) ${targetLabel}…`);
     if (skipped.length) {
       appendConsole("system", "Skipped server-executable files (Python .py is scanned instead): " + skipped.join(", "));
     }

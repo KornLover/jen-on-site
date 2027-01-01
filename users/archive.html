@@ -37,7 +37,7 @@
       <section class="archive-hero">
         <div>
           <h2>Game Archive</h2>
-          <p class="archive-blurb">Community-made games, saved under <code>uploads/games/username:userid/game name/files</code>.</p>
+          <p class="archive-blurb">Community-made games, saved under <code>uploads/games/username:userid/game name/files</code>. Owners can add GitHub-style collaborators to help update a game.</p>
         </div>
         <div class="archive-hero__side">
           <a id="createGameBtn" class="btn btn--primary archive-create" href="/ide/" title="Build a game in Jen-On Code">＋ Create a game</a>
@@ -49,6 +49,10 @@
         <div class="panel__head">
           <h2>Upload a game</h2>
           <span class="panel__dest" id="destPreview">uploads/games/&lt;username&gt;:&lt;userid&gt;/&lt;game name&gt;/files</span>
+        </div>
+        <div id="uploadTarget" class="upload-target hidden" role="status">
+          <span id="uploadTargetText"></span>
+          <button id="clearTargetBtn" class="btn btn--small" type="button">New game instead</button>
         </div>
         <p id="loginNote" class="login-note hidden">Please <a href="/users/login.html">log in</a> to upload a game.</p>
         <form id="uploadForm" class="upload-form" method="post" action="/games.php" enctype="multipart/form-data">
@@ -97,6 +101,7 @@
             <input id="search" type="search" placeholder="Search games or players…" autocomplete="off" />
           </label>
         </div>
+        <p id="archiveNotice" class="result archive-notice" role="status" aria-live="polite"></p>
         <div id="gamesGrid" class="games-grid">
           <p class="empty">Loading the archive…</p>
         </div>

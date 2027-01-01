@@ -6,6 +6,10 @@ Options -Indexes -ExecCGI
   Require all denied
 </FilesMatch>
 
+<FilesMatch "^meta\.json$">
+  Require all denied
+</FilesMatch>
+
 <FilesMatch "\.(php\d*|phtml|phar|cgi|pl|py|rb|sh|bash)$">
   Require all denied
 </FilesMatch>

@@ -260,7 +260,36 @@
   color: #fff;
   text-shadow: 0 1px 1px #0006;
 }
+.btn--small {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  box-shadow: -2px 2px 0 var(--arc-shadow);
+}
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.upload-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 2px dashed var(--arc-accent);
+  background: #fff7fb;
+  color: var(--arc-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.upload-target span {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.archive-notice {
+  margin: 0 10px 12px;
+  min-height: 0;
+}
 
 .result { margin: 10px 0 0; font-weight: 700; min-height: 1.2em; }
 .result--ok { color: #117a52; }
@@ -395,6 +424,79 @@
   background: #fff3cd;
   color: #7a4b00;
   border-color: #c98a00;
+}
+.game-card__badge--collab {
+  background: #e4eff9;
+  color: #184a7a;
+  border-color: #4a86c5;
+}
+.game-card__collabs {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #5d3a57;
+  overflow-wrap: anywhere;
+}
+.game-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 2px;
+}
+.game-collab {
+  width: 100%;
+  font-size: 0.82rem;
+}
+.game-collab summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--arc-accent-strong);
+}
+.game-collab__list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.game-collab__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #ffffff66;
+  overflow-wrap: anywhere;
+}
+.game-collab__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.game-collab__form input {
+  flex: 1 1 130px;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--arc-mid);
+  background: #fffdfd;
+  color: #2b1a3d;
+  outline: none;
+}
+.game-collab__form input:focus {
+  border-color: var(--arc-accent);
+  box-shadow: 0 0 0 3px #F164AA44;
+}
+.game-collab__clear { margin-top: 8px; }
+.game-collab__status {
+  margin: 6px 0 0;
+  min-height: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .game-files { margin-top: 2px; font-size: 0.88rem; }

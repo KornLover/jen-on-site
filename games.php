@@ -15,6 +15,11 @@
  *   GET  games.php?action=list
  *   GET  games.php?action=file&owner=username:uid&game=<folder>&path=<relative path>
  *   POST games.php   multipart: game, thumbnail (optional), files[], paths[]
+ *                    optional target_owner + target_folder to update an existing repo
+ *                    (owner or listed collaborator only)
+ *   POST games.php   action=add_collaborator    owner only: game=<folder>, username=<user>
+ *   POST games.php   action=remove_collaborator owner only: game=<folder>, username=<user>
+ *   POST games.php   action=clear_collaborators owner only: game=<folder>
  *
  * Identity comes from the site's signed-in session (jen_session cookie),
  * validated server-side by asking the local Flask API (`/api/me`). No
@@ -409,9 +414,110 @@ function ensure_guard(string $dir): void
         $guard,
         "Options -Indexes -ExecCGI\n" .
         "<FilesMatch \"^\\.\">\n  Require all denied\n</FilesMatch>\n" .
+        "<FilesMatch \"^meta\\.json$\">\n  Require all denied\n</FilesMatch>\n" .
         "<FilesMatch \"\\.(php\\d*|phtml|phar|cgi|pl|py|rb|sh|bash)$\">\n  Require all denied\n</FilesMatch>\n" .
         "<FilesMatch \"\\.(html?|xhtml|svg|js|mjs|xml)$\">\n  Header set Content-Disposition \"attachment\"\n</FilesMatch>\n"
     );
+}
+
+/* ───────────────────────── metadata + collaborators ───────────────────────── */
+
+function load_game_meta(string $gameDir): array
+{
+    $path = $gameDir . '/meta.json';
+    if (!is_file($path)) {
+        return [];
+    }
+    $decoded = json_decode((string)@file_get_contents($path), true);
+    return is_array($decoded) ? $decoded : [];
+}
+
+function normalize_collaborators($raw): array
+{
+    $out = [];
+    $seen = [];
+    if (!is_array($raw)) {
+        return $out;
+    }
+    foreach ($raw as $entry) {
+        $username = '';
+        $addedAt = 0;
+        $addedBy = '';
+        if (is_string($entry)) {
+            $username = $entry;
+        } elseif (is_array($entry)) {
+            $username = (string)($entry['username'] ?? '');
+            $addedAt = (int)($entry['added_at'] ?? 0);
+            $addedBy = (string)($entry['added_by'] ?? '');
+        }
+        $slug = user_slug(trim($username));
+        if ($slug === '') {
+            continue;
+        }
+        $key = strtolower($slug);
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $out[] = [
+            'username' => $slug,
+            'added_at' => $addedAt,
+            'added_by' => user_slug($addedBy),
+        ];
+        if (count($out) >= 50) {
+            break;
+        }
+    }
+    return $out;
+}
+
+function write_game_meta(string $gameDir, array $meta): bool
+{
+    $json = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    if ($json === false) {
+        return false;
+    }
+    $path = $gameDir . '/meta.json';
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (@file_put_contents($tmp, $json, LOCK_EX) === false) {
+        return false;
+    }
+    @chmod($tmp, 0644);
+    if (!@rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+}
+
+/** GitHub-style role for the signed-in viewer: owner, collaborator, or null. */
+function game_user_role(string $owner, array $meta, array $user): ?string
+{
+    if (empty($user['signedIn']) || (string)($user['name'] ?? '') === '' || (string)($user['uid'] ?? '') === '') {
+        return null;
+    }
+    if ($owner === ((string)$user['name'] . ':' . (string)$user['uid'])) {
+        return 'owner';
+    }
+    $me = strtolower(user_slug((string)$user['name']));
+    foreach (normalize_collaborators($meta['collaborators'] ?? []) as $collab) {
+        if (strtolower($collab['username']) === $me) {
+            return 'collaborator';
+        }
+    }
+    return null;
+}
+
+function require_same_origin(): void
+{
+    $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($origin === '') {
+        return;
+    }
+    $host = strtolower((string)(parse_url($origin, PHP_URL_HOST) ?: ''));
+    if ($host !== 'jen-on.top' && !preg_match('/\.jen-on\.top$/', $host) && $host !== 'localhost' && $host !== '127.0.0.1') {
+        fail('Cross-origin requests are not allowed.', 403);
+    }
 }
 
 /* ───────────────────────── listing ───────────────────────── */
@@ -424,17 +530,17 @@ function build_game_entry(string $ownerDir, string $gameDir): array
     $ownerName = $ownerBits[0] ?? $owner;
     $ownerId = $ownerBits[1] ?? '';
 
-    $meta = [];
-    $metaPath = $gameDir . '/meta.json';
-    if (is_file($metaPath)) {
-        $decoded = json_decode((string)@file_get_contents($metaPath), true);
-        if (is_array($decoded)) {
-            $meta = $decoded;
-        }
-    }
+    $meta = load_game_meta($gameDir);
     $title = isset($meta['title']) && is_string($meta['title']) && trim($meta['title']) !== ''
         ? $meta['title']
         : $folder;
+    $collaborators = [];
+    foreach (normalize_collaborators($meta['collaborators'] ?? []) as $collab) {
+        if (strcasecmp($collab['username'], $ownerName) === 0) {
+            continue;
+        }
+        $collaborators[] = $collab['username'];
+    }
 
     $thumb = null;
     foreach (['png', 'jpg', 'jpeg', 'webp', 'gif'] as $ext) {
@@ -539,6 +645,8 @@ function build_game_entry(string $ownerDir, string $gameDir): array
         'files'       => $files,
         'file_count'  => count($files),
         'python_scan' => $pythonScan,
+        'collaborators' => $collaborators,
+        'collaborator_count' => count($collaborators),
     ];
 }
 
@@ -578,27 +686,61 @@ function handle_upload(array $user): void
         fail('Upload is larger than the server accepts (post_max_size = ' . ini_get('post_max_size') . ').', 413);
     }
 
-    $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
-    if ($origin !== '') {
-        $host = strtolower((string)(parse_url($origin, PHP_URL_HOST) ?: ''));
-        if ($host !== 'jen-on.top' && !preg_match('/\.jen-on\.top$/', $host) && $host !== 'localhost' && $host !== '127.0.0.1') {
-            fail('Cross-origin uploads are not allowed.', 403);
+    require_same_origin();
+
+    $postedTitle = clean_game_title((string)($_POST['game'] ?? ''));
+    $targetOwner = trim((string)($_POST['target_owner'] ?? ''));
+    $targetFolder = trim((string)($_POST['target_folder'] ?? ''));
+    $sessionOwner = $user['name'] . ':' . $user['uid'];
+    $oldMeta = [];
+    $role = 'owner';
+
+    if ($targetOwner !== '' || $targetFolder !== '') {
+        if ($targetOwner === '' || $targetFolder === '') {
+            fail('Choose a valid game repository to update.');
+        }
+        if (!preg_match('/^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$/', $targetOwner)) {
+            fail('Unknown game repository.', 404);
+        }
+        if ($targetFolder === '' || $targetFolder[0] === '.' || $targetFolder !== game_folder($targetFolder)) {
+            fail('Unknown game repository.', 404);
+        }
+        $owner = $targetOwner;
+        $folder = $targetFolder;
+        $ownerDir = GAME_ROOT . '/' . $owner;
+        $gameDir = $ownerDir . '/' . $folder;
+        $filesDir = $gameDir . '/files';
+        if (!is_dir($gameDir) || !is_file($gameDir . '/meta.json')) {
+            fail('Unknown game repository.', 404);
+        }
+        $oldMeta = load_game_meta($gameDir);
+        if (!$oldMeta || (isset($oldMeta['owner']) && (string)$oldMeta['owner'] !== $owner)) {
+            fail('Unknown game repository.', 404);
+        }
+        $role = game_user_role($owner, $oldMeta, $user);
+        if ($role === null) {
+            fail('Only the game owner or a collaborator can update this game.', 403);
+        }
+        $title = isset($oldMeta['title']) && is_string($oldMeta['title']) && trim($oldMeta['title']) !== ''
+            ? trim($oldMeta['title'])
+            : $folder;
+    } else {
+        $title = $postedTitle;
+        if ($title === '') {
+            fail('Game name is required.');
+        }
+        $folder = game_folder($title);
+        if ($folder === '') {
+            fail('Game name needs at least one letter or number.');
+        }
+        $owner = $sessionOwner;
+        $ownerDir = GAME_ROOT . '/' . $owner;
+        $gameDir = $ownerDir . '/' . $folder;
+        $filesDir = $gameDir . '/files';
+        if (is_file($gameDir . '/meta.json')) {
+            $oldMeta = load_game_meta($gameDir);
         }
     }
-
-    $title = clean_game_title((string)($_POST['game'] ?? ''));
-    if ($title === '') {
-        fail('Game name is required.');
-    }
-    $folder = game_folder($title);
-    if ($folder === '') {
-        fail('Game name needs at least one letter or number.');
-    }
-
-    $owner = $user['name'] . ':' . $user['uid'];
-    $ownerDir = GAME_ROOT . '/' . $owner;
-    $gameDir = $ownerDir . '/' . $folder;
-    $filesDir = $gameDir . '/files';
 
     // ── thumbnail (optional) ──
     $thumb = null;
@@ -715,6 +857,8 @@ function handle_upload(array $user): void
         'uid'  => (string)$user['uid'],
         'user' => (string)$user['name'],
         'game' => $title,
+        'repo' => $owner . '/' . $folder,
+        'role' => $role,
     ];
 
     foreach ($valid as $item) {
@@ -867,7 +1011,6 @@ function handle_upload(array $user): void
     }
 
     $metaPath = $gameDir . '/meta.json';
-    $oldMeta = is_file($metaPath) ? json_decode((string)@file_get_contents($metaPath), true) : null;
     $now = time();
     $meta = [
         'title'   => $title,
@@ -876,6 +1019,10 @@ function handle_upload(array $user): void
         'created' => (is_array($oldMeta) && isset($oldMeta['created']) && is_int($oldMeta['created'])) ? $oldMeta['created'] : $now,
         'updated' => $now,
     ];
+    $existingCollaborators = normalize_collaborators($oldMeta['collaborators'] ?? []);
+    if ($existingCollaborators) {
+        $meta['collaborators'] = $existingCollaborators;
+    }
     if ($scannedPython || (is_array($oldMeta) && is_array($oldMeta['python_scan'] ?? null))) {
         $scanFiles = [];
         if (is_array($oldMeta) && is_array($oldMeta['python_scan']['files'] ?? null)) {
@@ -917,7 +1064,7 @@ function handle_upload(array $user): void
             'files'      => array_values($scanFiles),
         ];
     }
-    @file_put_contents($metaPath, json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+    @write_game_meta($gameDir, $meta);
 
     $response = [
         'game' => build_game_entry($ownerDir, $gameDir),
@@ -981,9 +1128,124 @@ function send_file(string $owner, string $game, string $rel): void
     exit;
 }
 
+/* ───────────────────────── collaborators (owner-managed) ───────────────────────── */
+
+function handle_collaborator_action(string $action, array $user): void
+{
+    require_same_origin();
+    $owner = $user['name'] . ':' . $user['uid'];
+    $folder = trim((string)($_POST['game'] ?? ''));
+    if ($folder === '' || $folder[0] === '.' || $folder !== game_folder($folder)) {
+        fail('Unknown game repository.', 404);
+    }
+    $ownerDir = GAME_ROOT . '/' . $owner;
+    $gameDir = $ownerDir . '/' . $folder;
+    if (!is_dir($gameDir) || !is_file($gameDir . '/meta.json')) {
+        fail('Unknown game repository.', 404);
+    }
+    $meta = load_game_meta($gameDir);
+    if (!$meta) {
+        fail('Game metadata is missing or unreadable.', 500);
+    }
+    if (isset($meta['owner']) && (string)$meta['owner'] !== $owner) {
+        fail('Only the game owner can manage collaborators.', 403);
+    }
+    $collabs = normalize_collaborators($meta['collaborators'] ?? []);
+
+    if ($action === 'add_collaborator') {
+        $username = user_slug(trim((string)($_POST['username'] ?? '')));
+        if (strlen($username) < 2) {
+            fail('Enter a valid collaborator username.');
+        }
+        if (strcasecmp($username, (string)$user['name']) === 0) {
+            fail('You already own this game.');
+        }
+        $exists = false;
+        foreach ($collabs as $collab) {
+            if (strcasecmp($collab['username'], $username) === 0) {
+                $exists = true;
+                break;
+            }
+        }
+        if (!$exists) {
+            if (count($collabs) >= 50) {
+                fail('This game already has the maximum of 50 collaborators.');
+            }
+            $collabs[] = [
+                'username' => $username,
+                'added_at' => time(),
+                'added_by' => (string)$user['name'],
+            ];
+            $meta['collaborators'] = $collabs;
+            if (!write_game_meta($gameDir, $meta)) {
+                fail('Could not update game metadata — check permissions on /uploads/games.', 500);
+            }
+        }
+        respond(true, [
+            'game'    => build_game_entry($ownerDir, $gameDir),
+            'message' => $exists ? '@' . $username . ' is already a collaborator.' : 'Added @' . $username . ' as a collaborator.',
+        ]);
+    }
+
+    if ($action === 'remove_collaborator') {
+        $username = user_slug(trim((string)($_POST['username'] ?? '')));
+        if ($username === '') {
+            fail('Enter the collaborator username to remove.');
+        }
+        $kept = [];
+        $removed = false;
+        foreach ($collabs as $collab) {
+            if (strcasecmp($collab['username'], $username) === 0) {
+                $removed = true;
+                continue;
+            }
+            $kept[] = $collab;
+        }
+        if (!$removed) {
+            fail('That user is not a collaborator on this game.', 404);
+        }
+        if ($kept) {
+            $meta['collaborators'] = $kept;
+        } else {
+            unset($meta['collaborators']);
+        }
+        if (!write_game_meta($gameDir, $meta)) {
+            fail('Could not update game metadata — check permissions on /uploads/games.', 500);
+        }
+        respond(true, [
+            'game'    => build_game_entry($ownerDir, $gameDir),
+            'message' => 'Removed @' . $username . ' from collaborators.',
+        ]);
+    }
+
+    if ($action === 'clear_collaborators') {
+        unset($meta['collaborators']);
+        if (!write_game_meta($gameDir, $meta)) {
+            fail('Could not update game metadata — check permissions on /uploads/games.', 500);
+        }
+        respond(true, [
+            'game'    => build_game_entry($ownerDir, $gameDir),
+            'message' => 'Cleared all collaborators. You are the only editor again.',
+        ]);
+    }
+
+    fail('Unknown collaborator action.', 404);
+}
+
 /* ───────────────────────── dispatch ───────────────────────── */
 
 $action = (string)($_GET['action'] ?? $_POST['action'] ?? '');
+
+if (in_array($action, ['add_collaborator', 'remove_collaborator', 'clear_collaborators'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        fail('POST required to manage collaborators.', 405);
+    }
+    $u = resolve_user();
+    if (!$u['signedIn']) {
+        fail('You must be signed in to manage collaborators.', 401);
+    }
+    handle_collaborator_action($action, $u);
+}
 
 if ($action === 'whoami') {
     $u = resolve_user();

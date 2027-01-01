@@ -21,12 +21,18 @@
   const gamesGrid = $("#gamesGrid");
   const gameCount = $("#gameCount");
   const searchInput = $("#search");
+  const uploadPanel = $("#uploadPanel");
+  const uploadTarget = $("#uploadTarget");
+  const uploadTargetText = $("#uploadTargetText");
+  const clearTargetBtn = $("#clearTargetBtn");
+  const archiveNotice = $("#archiveNotice");
 
   let who = { signedIn: false, user: null, uid: null };
   let games = [];
   let chosenFiles = [];   // [{ file, path }]
   let chosenThumb = null;
   let thumbObjectUrl = null;
+  let editTarget = null;  // { owner, folder, title } for updating an existing repo
 
   /* ───────── formatting helpers ───────── */
 
@@ -60,6 +66,34 @@
     uploadResult.textContent = message || "";
     uploadResult.classList.toggle("result--ok", Boolean(message) && !bad);
     uploadResult.classList.toggle("result--bad", Boolean(bad));
+  }
+
+  function setNotice(message, bad) {
+    archiveNotice.textContent = message || "";
+    archiveNotice.classList.toggle("result--ok", Boolean(message) && !bad);
+    archiveNotice.classList.toggle("result--bad", Boolean(bad));
+  }
+
+  function collabNames(g) {
+    return Array.isArray(g && g.collaborators)
+      ? g.collaborators
+          .map((c) => (typeof c === "string" ? c : c && c.username ? c.username : ""))
+          .filter(Boolean)
+      : [];
+  }
+
+  function isOwnerOf(g) {
+    return Boolean(who.signedIn && g && g.owner === `${who.user}:${who.uid}`);
+  }
+
+  function isCollaboratorOn(g) {
+    if (!who.signedIn || !g) return false;
+    const me = String(who.user || "").toLowerCase();
+    return collabNames(g).some((name) => String(name).toLowerCase() === me);
+  }
+
+  function canEditGame(g) {
+    return isOwnerOf(g) || isCollaboratorOn(g);
   }
 
   async function readJson(response) {
@@ -104,6 +138,7 @@
     fields.disabled = !who.signedIn;
     loginNote.classList.toggle("hidden", who.signedIn);
     updateDest();
+    if (games.length) renderGames();
   }
 
   async function refreshWhoami() {
@@ -137,11 +172,39 @@
   }
 
   function updateDest() {
+    if (editTarget) {
+      destPreview.textContent = `uploads/games/${editTarget.owner}/${editTarget.folder}/files`;
+      return;
+    }
     const title = gameName.value.trim();
     const folder = slugPreview(title) || "<game name>";
     const owner = who.signedIn ? `${who.user}:${who.uid}` : "<username>:<userid>";
     destPreview.textContent = `uploads/games/${owner}/${folder}/files`;
   }
+
+  function setEditTarget(g) {
+    editTarget = g ? { owner: g.owner, folder: g.folder, title: g.title } : null;
+    if (editTarget) {
+      uploadTarget.classList.remove("hidden");
+      uploadTargetText.textContent = `Updating “${editTarget.title}” · ${editTarget.owner}/${editTarget.folder}`;
+      gameName.value = editTarget.title;
+      gameName.readOnly = true;
+      uploadBtn.textContent = "Update files";
+    } else {
+      uploadTarget.classList.add("hidden");
+      uploadTargetText.textContent = "";
+      gameName.readOnly = false;
+      uploadBtn.textContent = "Upload game";
+    }
+    updateDest();
+  }
+
+  clearTargetBtn.addEventListener("click", () => {
+    setEditTarget(null);
+    gameName.value = "";
+    updateDest();
+    gameName.focus();
+  });
 
   /* ───────── file picking ───────── */
 
@@ -236,16 +299,22 @@
       return;
     }
     const title = gameName.value.trim();
-    if (!title) {
+    if (!editTarget && !title) {
       setResult("Give your game a name first.", true);
       gameName.focus();
       return;
     }
-    const folder = slugPreview(title);
-    const ownExisting = folder && games.some(
+    const folder = editTarget ? editTarget.folder : slugPreview(title);
+    const ownExisting = !editTarget && folder && games.some(
       (g) => g.owner === `${who.user}:${who.uid}` && g.folder === folder
     );
-    if (chosenFiles.length === 0 && !(chosenThumb && ownExisting)) {
+    const targetExisting = editTarget
+      ? games.find((g) => g.owner === editTarget.owner && g.folder === editTarget.folder)
+      : null;
+    const canThumbOnly = Boolean(chosenThumb && (
+      ownExisting || (targetExisting && targetExisting.file_count > 0)
+    ));
+    if (chosenFiles.length === 0 && !canThumbOnly) {
       setResult("Choose at least one game file to upload.", true);
       return;
     }
@@ -255,7 +324,13 @@
     }
 
     const fd = new FormData();
-    fd.append("game", title);
+    if (editTarget) {
+      fd.append("target_owner", editTarget.owner);
+      fd.append("target_folder", editTarget.folder);
+      fd.append("game", editTarget.title || title);
+    } else {
+      fd.append("game", title);
+    }
     if (chosenThumb) fd.append("thumbnail", chosenThumb, chosenThumb.name);
     for (const item of chosenFiles) {
       fd.append("files[]", item.file, item.file.name);
@@ -275,7 +350,7 @@
       if (!r.ok || !j.ok) {
         throw new Error(apiErrorMessage(j, text, r.status));
       }
-      const name = j.game && j.game.title ? j.game.title : title;
+      const name = j.game && j.game.title ? j.game.title : (editTarget ? editTarget.title : title);
       const scanned = Number(j.scanned_python) || 0;
       const exempt = Number(j.exempt_python) || 0;
       const scannedOnly = Math.max(0, scanned - exempt);
@@ -287,7 +362,9 @@
         : "";
       const warnings = Array.isArray(j.warnings) ? j.warnings : [];
       const warnNote = warnings.length ? ` ⚠ ${warnings.join(" ")}` : "";
-      setResult(`“${name}” is in the archive!${scanNote}${exemptNote}${warnNote}`, false);
+      const verb = editTarget ? "updated" : "is in the archive!";
+      setResult(`“${name}” ${verb}${scanNote}${exemptNote}${warnNote}`, false);
+      const wasTarget = editTarget ? { ...editTarget } : null;
       form.reset();
       chosenFiles = [];
       chosenThumb = null;
@@ -297,13 +374,18 @@
       }
       thumbPreview.textContent = "No thumbnail yet";
       renderFileSummary();
-      updateDest();
+      if (wasTarget) {
+        setEditTarget(wasTarget);
+      } else {
+        gameName.value = "";
+        updateDest();
+      }
       await loadGames();
     } catch (err) {
       setResult(err && err.message ? err.message : "Upload failed.", true);
     } finally {
       uploadBtn.disabled = false;
-      uploadBtn.textContent = "Upload game";
+      uploadBtn.textContent = editTarget ? "Update files" : "Upload game";
     }
   });
 
@@ -315,6 +397,24 @@
     const initial = (String(title || "").trim().charAt(0) || "?").toUpperCase();
     box.textContent = initial;
     return box;
+  }
+
+  async function collabRequest(action, g, username) {
+    const fd = new FormData();
+    fd.append("action", action);
+    fd.append("game", g.folder);
+    if (typeof username === "string") fd.append("username", username);
+    const r = await fetch("/games.php", { method: "POST", body: fd, credentials: "same-origin" });
+    const { json, text } = await readJson(r);
+    if (!r.ok || !json || !json.ok) {
+      throw new Error(apiErrorMessage(json, text, r.status));
+    }
+    if (json.game) {
+      games = games.map((x) => (
+        x.owner === json.game.owner && x.folder === json.game.folder ? json.game : x
+      ));
+    }
+    return json;
   }
 
   function gameCard(g) {
@@ -343,11 +443,17 @@
     const title = document.createElement("h3");
     title.className = "game-card__title";
     title.textContent = g.title;
-    const isOwn = who.signedIn && g.owner === `${who.user}:${who.uid}`;
+    const isOwn = isOwnerOf(g);
+    const isCollab = !isOwn && isCollaboratorOn(g);
     if (isOwn) {
       const badge = document.createElement("span");
       badge.className = "game-card__badge";
       badge.textContent = "yours";
+      title.appendChild(badge);
+    } else if (isCollab) {
+      const badge = document.createElement("span");
+      badge.className = "game-card__badge game-card__badge--collab";
+      badge.textContent = "collaborator";
       title.appendChild(badge);
     }
     if (g.python_scan && (g.python_scan.status === "passed" || g.python_scan.status === "warned")) {
@@ -378,6 +484,138 @@
     meta.append(owner, " · ", count, " · ", date);
 
     body.append(title, meta);
+
+    const collabs = collabNames(g);
+    if (collabs.length) {
+      const collabLine = document.createElement("p");
+      collabLine.className = "game-card__collabs";
+      collabLine.textContent = "Collaborators: " + collabs.map((name) => "@" + name).join(", ");
+      body.appendChild(collabLine);
+    }
+
+    if (canEditGame(g)) {
+      const actions = document.createElement("div");
+      actions.className = "game-card__actions";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn--small";
+      editBtn.textContent = isOwn ? "Update / add files" : "Update as collaborator";
+      editBtn.title = "Upload files into this game repository";
+      editBtn.addEventListener("click", () => {
+        setEditTarget(g);
+        uploadPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        gameName.focus();
+      });
+      actions.appendChild(editBtn);
+      body.appendChild(actions);
+    }
+
+    if (isOwn) {
+      const details = document.createElement("details");
+      details.className = "game-collab";
+      const summary = document.createElement("summary");
+      summary.textContent = `Manage collaborators (${collabs.length})`;
+      details.appendChild(summary);
+
+      const status = document.createElement("p");
+      status.className = "game-collab__status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+
+      const list = document.createElement("ul");
+      list.className = "game-collab__list";
+      for (const name of collabs) {
+        const li = document.createElement("li");
+        const label = document.createElement("span");
+        label.textContent = "@" + name;
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn--small";
+        removeBtn.textContent = "Remove";
+        removeBtn.setAttribute("aria-label", `Remove collaborator ${name}`);
+        removeBtn.addEventListener("click", async () => {
+          removeBtn.disabled = true;
+          status.textContent = "Removing…";
+          status.classList.remove("result--bad");
+          try {
+            const res = await collabRequest("remove_collaborator", g, name);
+            setNotice(res.message || `Removed @${name}.`, false);
+            renderGames();
+          } catch (err) {
+            status.textContent = err && err.message ? err.message : "Could not remove collaborator.";
+            status.classList.add("result--bad");
+            removeBtn.disabled = false;
+          }
+        });
+        li.append(label, removeBtn);
+        list.appendChild(li);
+      }
+      if (collabs.length) details.appendChild(list);
+
+      const form = document.createElement("form");
+      form.className = "game-collab__form";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.name = "username";
+      input.maxLength = 32;
+      input.placeholder = "GitHub-style username";
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", `Add collaborator to ${g.title}`);
+      const addBtn = document.createElement("button");
+      addBtn.type = "submit";
+      addBtn.className = "btn btn--small";
+      addBtn.textContent = "Add collaborator";
+      form.append(input, addBtn);
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const username = input.value.trim();
+        if (!username) {
+          status.textContent = "Enter a username to add.";
+          status.classList.add("result--bad");
+          input.focus();
+          return;
+        }
+        addBtn.disabled = true;
+        status.textContent = "Adding…";
+        status.classList.remove("result--bad");
+        try {
+          const res = await collabRequest("add_collaborator", g, username);
+          setNotice(res.message || `Added @${username}.`, false);
+          renderGames();
+        } catch (err) {
+          status.textContent = err && err.message ? err.message : "Could not add collaborator.";
+          status.classList.add("result--bad");
+          addBtn.disabled = false;
+        }
+      });
+      details.appendChild(form);
+
+      if (collabs.length) {
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "btn btn--small game-collab__clear";
+        clearBtn.textContent = "Clear all collaborators";
+        clearBtn.addEventListener("click", async () => {
+          if (!window.confirm(`Remove all collaborators from “${g.title}”?`)) return;
+          clearBtn.disabled = true;
+          status.textContent = "Clearing…";
+          status.classList.remove("result--bad");
+          try {
+            const res = await collabRequest("clear_collaborators", g);
+            setNotice(res.message || "Collaborators cleared.", false);
+            renderGames();
+          } catch (err) {
+            status.textContent = err && err.message ? err.message : "Could not clear collaborators.";
+            status.classList.add("result--bad");
+            clearBtn.disabled = false;
+          }
+        });
+        details.appendChild(clearBtn);
+      }
+
+      details.appendChild(status);
+      body.appendChild(details);
+    }
 
     if (Array.isArray(g.files) && g.files.length) {
       const details = document.createElement("details");
@@ -415,6 +653,7 @@
         g.folder,
         g.owner,
         g.owner_name,
+        ...collabNames(g),
         ...(Array.isArray(g.files) ? g.files.map((f) => f.path || f.name) : []),
       ].join(" ").toLowerCase();
       return hay.includes(query);

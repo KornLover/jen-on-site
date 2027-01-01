@@ -31,7 +31,7 @@ Each major section is an element with an `id`, a semantic class, and a
 | Division | Selector | What it is |
 | --- | --- | --- |
 | App shell | `#ideApp.ide-app` | Theme scope + CSS variables |
-| Topbar | `#ideTopbar.ide-topbar` | Brand, file actions, Save to Code / Open Code, Upload to Games, toggles, Run |
+| Topbar | `#ideTopbar.ide-topbar` | Site link, file-pane toggle, Preview/Console/Run, palette menu, mobile ☰ menu |
 | Workspace | `#ideWorkspace.ide-workspace` | CSS grid holding the four panes |
 | Sidebar | `#ideSidebar.ide-sidebar` | Explorer (`#ideFiles`, `#ideFileCount`, `#ideReset`) |
 | Editor | `#ideEditorRegion.ide-editor-region` | Tabs (`#ideTabs`) + editor (`#ideEditor`) |
@@ -132,14 +132,21 @@ unless the textarea gets the same treatment.
 ## Games integration
 
 - **Upload to Games** (`#ideUploadGame`) posts the current project files to
-  `/games.php` (the game name is prompted). Python `.py` files are included
-  and checked server-side against the RCE signature database before storage;
-  other server-executable files (`.php`, `.pyc`, `.sh`, etc.) are skipped
-  because `games.php` rejects them. Similarity matches are shown as
-  “Change line ___ — too similar to a common exploit” warnings and the upload
-  still goes through; exact exploit-payload signatures are blocked.
+  `/games.php`. If the signed-in user owns or collaborates on any game repos,
+  a numbered picker lets them update one of those repos; `0` creates a new
+  game and prompts for its name. Collaborator uploads send `target_owner` and
+  `target_folder`; the server verifies the collaborator list before writing.
+  Python `.py` files are included and checked server-side against the RCE
+  signature database before storage; other server-executable files (`.php`,
+  `.pyc`, `.sh`, etc.) are skipped because `games.php` rejects them.
+  Similarity matches are shown as “Change line ___ — too similar to a common
+  exploit” warnings and the upload still goes through; exact exploit-payload
+  signatures are blocked.
 - The Game Archive page (`/users/archive.html`) has a **Create a game** button
-  that opens this IDE.
+  that opens this IDE. Owners can add/remove/clear GitHub-style collaborators
+  on each game card; collaborators get an **Update as collaborator** button
+  that targets the owner's repo from the upload form. The layout is responsive
+  so games can be built and uploaded from phones.
 
 ## Upload-check exemptions and IP bans (server-side)
 
