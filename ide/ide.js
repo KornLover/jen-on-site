@@ -10,7 +10,10 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = "jenIdeProjectV1";
   const UI_KEY = "jenIdeUiV1";
+  const THEME_KEY = "jenIdeThemeV1";
   const CODE_PROJECT_KEY = "jenIdeCodeProjectV1";
+  const THEMES = ["pink", "light", "dark"];
+  const THEME_LABELS = { pink: "Pink Lemonade", light: "Regular", dark: "Dark" };
   const MAX_FILE_CHARS = 300000;
   const MAX_CODE_FILES = 128;
   const PYODIDE_VERSION = "0.27.2";
@@ -396,13 +399,29 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   const openCodeBtn = $("ideOpenCode");
   const togglePreviewBtn = $("ideTogglePreview");
   const toggleConsoleBtn = $("ideToggleConsole");
+  const topbar = $("ideTopbar");
+  const sidebarToggleBtn = $("ideSidebarToggle");
+  const explorerToggleBtn = $("ideExplorerToggle");
+  const explorerBody = $("ideExplorerBody");
+  const themeSelect = $("ideThemeSelect");
+  const menuToggleBtn = $("ideMenuToggle");
+  const topbarActions = $("ideTopbarActions");
+  const consolePane = $("ideConsole");
+  const consoleCollapseBtn = $("ideConsoleCollapse");
 
   const state = {
     files: [],
     openTabs: [],
     activeId: null,
     nextId: 1,
-    ui: { preview: true, console: true },
+    ui: {
+      preview: true,
+      console: true,
+      consoleCollapsed: false,
+      sidebarOpen: true,
+      explorer: false,
+      theme: "pink",
+    },
     savedTimer: null,
     pyodide: null,
     pyodideLoading: null,
@@ -450,27 +469,59 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
 
   function saveUi() {
     try { localStorage.setItem(UI_KEY, JSON.stringify(state.ui)); } catch (err) {}
+    try { localStorage.setItem(THEME_KEY, state.ui.theme); } catch (err) {}
   }
   function loadUi() {
     try {
       const raw = localStorage.getItem(UI_KEY);
-      if (!raw) return;
-      const j = JSON.parse(raw);
-      if (j && typeof j === "object") {
-        if (typeof j.preview === "boolean") state.ui.preview = j.preview;
-        if (typeof j.console === "boolean") state.ui.console = j.console;
-        if (Number.isFinite(j.sidebarWidth)) state.ui.sidebarWidth = j.sidebarWidth;
-        if (Number.isFinite(j.previewWidth)) state.ui.previewWidth = j.previewWidth;
-        if (Number.isFinite(j.consoleHeight)) state.ui.consoleHeight = j.consoleHeight;
+      if (raw) {
+        const j = JSON.parse(raw);
+        if (j && typeof j === "object") {
+          if (typeof j.preview === "boolean") state.ui.preview = j.preview;
+          if (typeof j.console === "boolean") state.ui.console = j.console;
+          if (typeof j.consoleCollapsed === "boolean") state.ui.consoleCollapsed = j.consoleCollapsed;
+          if (typeof j.sidebarOpen === "boolean") state.ui.sidebarOpen = j.sidebarOpen;
+          if (typeof j.explorer === "boolean") state.ui.explorer = j.explorer;
+          if (typeof j.theme === "string" && THEMES.includes(j.theme)) state.ui.theme = j.theme;
+          if (Number.isFinite(j.sidebarWidth)) state.ui.sidebarWidth = j.sidebarWidth;
+          if (Number.isFinite(j.previewWidth)) state.ui.previewWidth = j.previewWidth;
+          if (Number.isFinite(j.consoleHeight)) state.ui.consoleHeight = j.consoleHeight;
+        }
       }
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme && THEMES.includes(savedTheme)) state.ui.theme = savedTheme;
     } catch (err) {}
   }
 
   function applyUi() {
+    const theme = THEMES.includes(state.ui.theme) ? state.ui.theme : "pink";
+    state.ui.theme = theme;
+    app.dataset.theme = theme;
+    document.documentElement.dataset.ideTheme = theme;
+    if (themeSelect) themeSelect.value = theme;
+
     app.classList.toggle("ide-app--no-preview", !state.ui.preview);
     app.classList.toggle("ide-app--no-console", !state.ui.console);
+    app.classList.toggle("ide-app--no-sidebar", state.ui.sidebarOpen === false);
+    app.classList.toggle("ide-app--console-collapsed", !!state.ui.consoleCollapsed);
     togglePreviewBtn.setAttribute("aria-pressed", String(state.ui.preview));
     toggleConsoleBtn.setAttribute("aria-pressed", String(state.ui.console));
+    if (sidebarToggleBtn) {
+      sidebarToggleBtn.setAttribute("aria-pressed", String(state.ui.sidebarOpen !== false));
+      sidebarToggleBtn.title = state.ui.sidebarOpen === false ? "Show file pane" : "Hide file pane";
+    }
+    if (explorerToggleBtn && explorerBody) {
+      const open = !!state.ui.explorer;
+      explorerToggleBtn.setAttribute("aria-expanded", String(open));
+      explorerToggleBtn.title = open ? "Hide explorer" : "Show explorer";
+      explorerBody.hidden = !open;
+    }
+    if (consolePane) consolePane.classList.toggle("ide-console--collapsed", !!state.ui.consoleCollapsed);
+    if (consoleCollapseBtn) {
+      consoleCollapseBtn.setAttribute("aria-expanded", String(!state.ui.consoleCollapsed));
+      consoleCollapseBtn.textContent = state.ui.consoleCollapsed ? "▸" : "▾";
+      consoleCollapseBtn.title = state.ui.consoleCollapsed ? "Expand console" : "Collapse console";
+    }
     if (Number.isFinite(state.ui.sidebarWidth)) {
       app.style.setProperty("--ide-sidebar-width", state.ui.sidebarWidth + "px");
     }
@@ -480,6 +531,12 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     if (Number.isFinite(state.ui.consoleHeight)) {
       app.style.setProperty("--ide-console-height", state.ui.consoleHeight + "px");
     }
+  }
+
+  function setExplorerOpen(open, persist = true) {
+    state.ui.explorer = !!open;
+    applyUi();
+    if (persist) saveUi();
   }
 
   function loadProject() {
@@ -693,6 +750,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
     if (!clean) { appendConsole("error", "Invalid file name."); return; }
     const name = uniqueFileName(clean);
     const f = addFile(name, detectLanguage(name), "", true);
+    setExplorerOpen(true);
     appendConsole("system", `Created ${f.name}`);
     input.focus();
   }
@@ -1111,37 +1169,68 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
 
   /* ── toolbar actions ─────────────────────────────────────────── */
 
+  function handleLocalFileSelection(fileList, asProject) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (asProject && state.files.length && !window.confirm(
+      "Replace the current project with the selected files from this device? Your browser draft will be replaced."
+    )) {
+      return;
+    }
+    const loaded = [];
+    let pending = files.length;
+    const finish = () => {
+      if (!loaded.length) return;
+      if (asProject) {
+        state.files = [];
+        state.openTabs = [];
+        state.activeId = null;
+        state.nextId = 1;
+      }
+      let last = null;
+      for (const item of loaded) {
+        const clean = sanitizeFileName(item.name) || "opened.txt";
+        const name = uniqueFileName(clean);
+        last = addFile(name, detectLanguage(name), item.content, false);
+        appendConsole("system", asProject ? `Opened as project: ${name}` : `Opened ${name}`);
+      }
+      if (last) selectFile(last.id);
+      setExplorerOpen(true);
+    };
+    for (const file of files) {
+      if (file.size > MAX_FILE_CHARS * 4) {
+        appendConsole("error", `${file.name}: file too large to open.`);
+        pending--;
+        if (pending === 0) finish();
+        continue;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        loaded.push({ name: file.name, content: String(reader.result || "") });
+        pending--;
+        if (pending === 0) finish();
+      };
+      reader.onerror = () => {
+        appendConsole("error", `${file.name}: could not read file.`);
+        pending--;
+        if (pending === 0) finish();
+      };
+      reader.readAsText(file);
+    }
+  }
+
   $("ideNewFile").addEventListener("click", createNewFile);
   $("ideOpenFile").addEventListener("click", () => $("ideOpenInput").click());
   $("ideOpenInput").addEventListener("change", (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (!files.length) return;
-    let pending = files.length;
-    for (const file of files) {
-      if (file.size > MAX_FILE_CHARS * 4) {
-        appendConsole("error", `${file.name}: file too large to open.`);
-        pending--;
-        continue;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const clean = sanitizeFileName(file.name) || "opened.txt";
-        const name = uniqueFileName(clean);
-        addFile(name, detectLanguage(name), String(reader.result || ""), false);
-        appendConsole("system", `Opened ${name}`);
-        pending--;
-        if (pending === 0) {
-          const last = state.files[state.files.length - 1];
-          if (last) selectFile(last.id);
-        }
-      };
-      reader.onerror = () => {
-        appendConsole("error", `${file.name}: could not read file.`);
-        pending--;
-      };
-      reader.readAsText(file);
-    }
+    handleLocalFileSelection(files, false);
+  });
+  $("ideOpenAsProject").addEventListener("click", () => $("ideOpenAsProjectInput").click());
+  $("ideOpenAsProjectInput").addEventListener("change", (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    handleLocalFileSelection(files, true);
   });
 
   $("ideDownload").addEventListener("click", () => {
@@ -1445,6 +1534,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
       state.activeId = null;
       try { localStorage.setItem(CODE_PROJECT_KEY, chosen.project); } catch (err) {}
       selectFile(loaded[0].id);
+      setExplorerOpen(true);
       statusSaved.classList.remove("is-error");
       statusSaved.textContent = "Opened from Code";
       appendConsole(
@@ -1466,6 +1556,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   $("ideReset").addEventListener("click", () => {
     if (!window.confirm("Restore the starter project? Your local edits will be replaced.")) return;
     resetToStarter(true);
+    setExplorerOpen(true);
     clearConsole();
     appendConsole("system", "Starter project restored.");
     saveUi();
@@ -1473,6 +1564,62 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
 
   runBtn.addEventListener("click", runActive);
   $("ideConsoleClear").addEventListener("click", clearConsole);
+
+  if (themeSelect) {
+    themeSelect.addEventListener("change", () => {
+      const next = THEMES.includes(themeSelect.value) ? themeSelect.value : "pink";
+      state.ui.theme = next;
+      applyUi();
+      saveUi();
+      setMobileMenuOpen(false);
+      appendConsole("system", `Palette: ${THEME_LABELS[next] || next}`);
+    });
+  }
+
+  if (sidebarToggleBtn) {
+    sidebarToggleBtn.addEventListener("click", () => {
+      state.ui.sidebarOpen = state.ui.sidebarOpen === false;
+      applyUi();
+      saveUi();
+    });
+  }
+
+  if (explorerToggleBtn) {
+    explorerToggleBtn.addEventListener("click", () => {
+      setExplorerOpen(!state.ui.explorer);
+    });
+  }
+
+  if (consoleCollapseBtn) {
+    consoleCollapseBtn.addEventListener("click", () => {
+      state.ui.consoleCollapsed = !state.ui.consoleCollapsed;
+      applyUi();
+      saveUi();
+    });
+  }
+
+  function setMobileMenuOpen(open) {
+    if (!topbar || !menuToggleBtn) return;
+    topbar.classList.toggle("ide-topbar--menu-open", !!open);
+    menuToggleBtn.setAttribute("aria-expanded", String(!!open));
+    menuToggleBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    menuToggleBtn.setAttribute("title", open ? "Close menu" : "Open menu");
+  }
+  if (menuToggleBtn && topbar && topbarActions) {
+    menuToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setMobileMenuOpen(!topbar.classList.contains("ide-topbar--menu-open"));
+    });
+    topbarActions.addEventListener("click", (e) => {
+      if (e.target.closest("button")) setMobileMenuOpen(false);
+    });
+    document.addEventListener("click", (e) => {
+      if (!topbar.contains(e.target)) setMobileMenuOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    });
+  }
 
   togglePreviewBtn.addEventListener("click", () => {
     state.ui.preview = !state.ui.preview;
@@ -1482,6 +1629,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   });
   toggleConsoleBtn.addEventListener("click", () => {
     state.ui.console = !state.ui.console;
+    if (state.ui.console && state.ui.consoleCollapsed) state.ui.consoleCollapsed = false;
     applyUi();
     saveUi();
   });
@@ -1504,7 +1652,9 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
         state.ui.previewWidth = Math.round(w);
         app.style.setProperty("--ide-preview-width", state.ui.previewWidth + "px");
       } else if (axis === "console") {
-        const max = Math.max(100, drag.wsH - 160);
+        const max = window.innerWidth <= 900
+          ? Math.max(120, Math.round(window.innerHeight * 0.7))
+          : Math.max(100, drag.wsH - 160);
         const h = clamp(drag.startConsole - (e.clientY - drag.startY), 80, max);
         state.ui.consoleHeight = Math.round(h);
         app.style.setProperty("--ide-console-height", state.ui.consoleHeight + "px");
@@ -1553,7 +1703,10 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
         handled = true;
       } else if (axis === "console" && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         const cur = state.ui.consoleHeight || $("ideConsole").getBoundingClientRect().height;
-        state.ui.consoleHeight = Math.round(clamp(cur + (e.key === "ArrowUp" ? step : -step), 80, Math.max(100, workspace.getBoundingClientRect().height - 160)));
+        const max = window.innerWidth <= 900
+          ? Math.max(120, Math.round(window.innerHeight * 0.7))
+          : Math.max(100, workspace.getBoundingClientRect().height - 160);
+        state.ui.consoleHeight = Math.round(clamp(cur + (e.key === "ArrowUp" ? step : -step), 80, max));
         app.style.setProperty("--ide-console-height", state.ui.consoleHeight + "px");
         handled = true;
       }

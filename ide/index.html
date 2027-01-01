@@ -7,6 +7,16 @@
     <link rel="stylesheet" href="/ads.css">
     <script src="/ads-config.js"></script>
     <script src="/ads.js" defer></script>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("jenIdeThemeV1");
+          if (t === "light" || t === "dark" || t === "pink") {
+            document.documentElement.dataset.ideTheme = t;
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="ide.css">
       <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9491133924752193"
          crossorigin="anonymous"></script>
@@ -25,41 +35,65 @@
            .ide-statusbar    [data-division="statusbar"]
          Theme tokens + token colors live at the top of ide.css.
          ═══════════════════════════════════════════════════════════ -->
-    <div class="ide-app" id="ideApp" data-theme="dark">
+    <div class="ide-app" id="ideApp" data-theme="pink">
 
       <!-- DIVISION: TOPBAR -->
       <header class="ide-topbar" id="ideTopbar" data-division="topbar">
         <div class="ide-topbar__brand">
           <a class="ide-topbar__site" href="/users/home.html" title="Back to jen-on.top">← Site</a>
+          <button class="ide-btn ide-btn--small ide-pane-toggle" id="ideSidebarToggle" type="button" aria-pressed="true" title="Show or hide file pane" aria-label="Show or hide file pane">◧ <span class="ide-pane-toggle__label">Files</span></button>
           <span class="ide-topbar__logo" aria-hidden="true">⌨</span>
           <span class="ide-topbar__name">Jen-On <strong>Code</strong></span>
         </div>
-        <div class="ide-topbar__actions">
-          <button class="ide-btn" id="ideNewFile" type="button" title="Create a new file">＋ New file</button>
-          <button class="ide-btn" id="ideOpenFile" type="button" title="Open files from this device">⇧ Open</button>
-          <input type="file" id="ideOpenInput" hidden multiple>
-          <button class="ide-btn" id="ideDownload" type="button" title="Download active file">⇩ Download</button>
-          <button class="ide-btn" id="ideSave" type="button" title="Save draft in this browser (Ctrl+S)">💾 Save</button>
-          <button class="ide-btn ide-btn--code" id="ideSaveCode" type="button" title="Save project to uploads/code/username:userid/project">☁ Save to Code</button>
-          <button class="ide-btn" id="ideOpenCode" type="button" title="Open one of your saved projects from uploads/code">⌸ Open Code</button>
-          <button class="ide-btn ide-btn--game" id="ideUploadGame" type="button" title="Upload this project to the Game Archive">⇪ Upload to Games</button>
-          <span class="ide-topbar__sep" aria-hidden="true"></span>
-          <button class="ide-btn ide-btn--toggle" id="ideTogglePreview" type="button" aria-pressed="true" title="Show or hide the preview division">◫ Preview</button>
-          <button class="ide-btn ide-btn--toggle" id="ideToggleConsole" type="button" aria-pressed="true" title="Show or hide the console division">▤ Console</button>
-          <button class="ide-btn ide-btn--primary" id="ideRun" type="button" title="Run the active file / project (Ctrl+Enter)">▶ Run</button>
+        <div class="ide-topbar__right">
+          <div class="ide-topbar__actions" id="ideTopbarActions">
+            <button class="ide-btn ide-btn--toggle" id="ideTogglePreview" type="button" aria-pressed="true" title="Show or hide the preview division">◫ Preview</button>
+            <button class="ide-btn ide-btn--toggle" id="ideToggleConsole" type="button" aria-pressed="true" title="Show or hide the console division">▤ Console</button>
+            <button class="ide-btn ide-btn--primary" id="ideRun" type="button" title="Run the active file / project (Ctrl+Enter)">▶ Run</button>
+            <span class="ide-topbar__sep" aria-hidden="true"></span>
+            <label class="ide-theme-picker" for="ideThemeSelect">
+              <span class="ide-theme-picker__label">Palette</span>
+              <select class="ide-theme-select" id="ideThemeSelect" aria-label="Editor palette">
+                <option value="light">Regular</option>
+                <option value="dark">Dark</option>
+                <option value="pink" selected>Pink Lemonade (default)</option>
+              </select>
+            </label>
+          </div>
+          <button class="ide-btn ide-btn--menu" id="ideMenuToggle" type="button" aria-expanded="false" aria-controls="ideTopbarActions" title="Open menu" aria-label="Open menu">☰</button>
         </div>
       </header>
 
       <!-- DIVISION: WORKSPACE -->
       <div class="ide-workspace" id="ideWorkspace" data-division="workspace">
 
-        <!-- DIVISION: SIDEBAR / EXPLORER -->
-        <aside class="ide-sidebar" id="ideSidebar" data-division="sidebar" aria-label="Project files">
+        <!-- DIVISION: SIDEBAR / FILE PANE + EXPLORER -->
+        <aside class="ide-sidebar" id="ideSidebar" data-division="sidebar" aria-label="File pane and project files">
           <div class="ide-sidebar__head">
-            <span class="ide-sidebar__title">Explorer</span>
+            <span class="ide-sidebar__title">File pane</span>
             <span class="ide-sidebar__count" id="ideFileCount">0 files</span>
           </div>
-          <nav class="ide-files" id="ideFiles" aria-label="Files"></nav>
+          <div class="ide-file-actions" id="ideFileActions" aria-label="File actions">
+            <button class="ide-btn ide-btn--side" id="ideNewFile" type="button" title="Create a new file">＋ New file</button>
+            <button class="ide-btn ide-btn--side" id="ideOpenFile" type="button" title="Add files from this device to the current project">⇧ Open in project</button>
+            <input type="file" id="ideOpenInput" hidden multiple>
+            <button class="ide-btn ide-btn--side" id="ideOpenAsProject" type="button" title="Replace the current project with files from this device">⇧ Open as project</button>
+            <input type="file" id="ideOpenAsProjectInput" hidden multiple>
+            <button class="ide-btn ide-btn--side" id="ideDownload" type="button" title="Download active file">⇩ Download</button>
+            <button class="ide-btn ide-btn--side" id="ideSave" type="button" title="Save draft in this browser (Ctrl+S)">💾 Save draft</button>
+            <button class="ide-btn ide-btn--side ide-btn--code" id="ideSaveCode" type="button" title="Save project to uploads/code/username:userid/project">☁ Save to Code</button>
+            <button class="ide-btn ide-btn--side" id="ideOpenCode" type="button" title="Open one of your saved projects from uploads/code">⌸ Open Code</button>
+            <button class="ide-btn ide-btn--side ide-btn--game" id="ideUploadGame" type="button" title="Upload this project to the Game Archive">⇪ Upload to Games</button>
+          </div>
+          <div class="ide-explorer">
+            <button class="ide-explorer__toggle" id="ideExplorerToggle" type="button" aria-expanded="false" aria-controls="ideExplorerBody" title="Show or hide the explorer">
+              <span class="ide-explorer__arrow" aria-hidden="true">▸</span>
+              <span class="ide-explorer__label">Explorer</span>
+            </button>
+            <div class="ide-explorer__body" id="ideExplorerBody" hidden>
+              <nav class="ide-files" id="ideFiles" aria-label="Files"></nav>
+            </div>
+          </div>
           <div class="ide-sidebar__foot">
             <span class="ide-sidebar__hint" title="Browser draft stays local; cloud saves are stored only in your own upload bucket">Browser draft · Cloud: uploads/code/&lt;username&gt;:&lt;userid&gt;/&lt;project&gt;</span>
             <button class="ide-btn ide-btn--small" id="ideReset" type="button" title="Restore starter project">Reset demo</button>
@@ -85,6 +119,7 @@
             <span class="ide-console__title">Console</span>
             <div class="ide-console__actions">
               <button class="ide-btn ide-btn--small" id="ideConsoleClear" type="button">Clear</button>
+              <button class="ide-btn ide-btn--small ide-console__collapse" id="ideConsoleCollapse" type="button" aria-expanded="true" title="Collapse or expand console" aria-label="Collapse or expand console">▾</button>
             </div>
           </div>
           <div class="ide-console__output" id="ideConsoleOutput" role="log" aria-live="polite"></div>

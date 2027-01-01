@@ -3,8 +3,8 @@
 A self-contained multi-language IDE. No build step, no framework —
 `index.html`, `ide.css`, and `ide.js` are the whole app. The browser draft and
 layout preferences live in `localStorage` (`jenIdeProjectV1` / `jenIdeUiV1`),
-while cloud projects are stored server-side only in the signed-in member's own
-upload bucket:
+and the palette choice persists in `jenIdeThemeV1`. Cloud projects are stored
+server-side only in the signed-in member's own upload bucket:
 
 ```
 uploads/code/<username>:<userid>/<project name>/<relative files...>
@@ -92,6 +92,22 @@ want to keep alignment; avoid changing font weight/style on individual tokens
 unless the textarea gets the same treatment.
 
 ## Code project storage (`code.php`)
+
+### Shell controls
+
+- File actions live in the hideable **File pane** (`#ideSidebar`, toggled with
+  `#ideSidebarToggle`). It contains New file, **Open in project** (adds local
+  files), **Open as project** (replaces the project with local files),
+  Download, Save draft, Save to Code, Open Code, and Upload to Games.
+- The **Explorer** list (`#ideExplorerBody`) starts hidden behind its dropdown
+  arrow (`#ideExplorerToggle`) and can be expanded when needed.
+- The topbar keeps Preview, Console, Run, and the palette menu. On screens
+  `≤ 900px`, those topbar controls collapse into the `☰` menu button.
+- **Palette** defaults to **Pink Lemonade**, with **Regular** and **Dark**
+  options. Choices are persisted per browser in `jenIdeThemeV1`.
+- The console can be collapsed/expanded from its header (`#ideConsoleCollapse`)
+  and its top splitter resizes it both ways on desktop and mobile. Mobile uses
+  a smaller editor font size (12px) and tighter line padding for more lines.
 
 - **Save to Code** (`#ideSaveCode`) prompts for a project name and replaces
   that project in the signed-in member's own folder:
