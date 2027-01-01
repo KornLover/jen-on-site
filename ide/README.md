@@ -97,9 +97,10 @@ unless the textarea gets the same treatment.
 - Hidden files inside `uploads/games/` (denied to the web by `.htaccess`):
   - `.rce-events.jsonl` — append-only audit log of Python upload scans
     (IP, account, game, path, sha256, warned/blocked rules, findings).
-  - `.rce-exemptions.json` — SSH-managed exemptions by account, IP, or
-    sha256 file hash. Matching uploads skip the RCE scan and are ignored by
-    the auto-ban scorer.
+  - `.rce-exemptions.json` — SSH/managed temporary exemption. Hardened:
+    only the owner account (uid 1) is eligible, only for ~5 minutes
+    (`expires_at`), and IP / file-hash / other-user exemptions are ignored.
+    A matching owner upload skips the RCE scan; the window auto-expires.
   - `.rce-ip-bans.json` — active auto/manual IP bans.
 - `rce-ip-ban.py` scores the event log and keeps the managed
   `# BEGIN RCE-IP-BANS` / `# END RCE-IP-BANS` block in the root `.htaccess`
@@ -111,9 +112,11 @@ unless the textarea gets the same treatment.
   of `.htaccess` never drops active bans.
 - The **upload-check exemption applet** lives outside the web root on the
   server PC at `/home/jen/upload-check` and is only reachable over SSH as
-  `jen` (no web endpoint/account). Start it interactively with
-  `ssh -t jen@192.168.0.100 '~/upload-check'` or run commands such as
-  `~/upload-check exemptions`, `~/upload-check exempt-user 2`, or
-  `~/upload-check unban-ip 203.0.113.9`. It can view recent scan events and
-  exempt/ban directly from an event, manage account/IP/file-hash exemptions,
-  manage manual IP bans, and run/re-apply the ban analyzer.
+  `jen` (no web endpoint/account). Its exemption feature is restricted to a
+  temporary ~5 minute window for owner uid 1 only: `~/upload-check
+  grant-owner` starts/refreshes it, `revoke-owner` clears it, and
+  `exempt-ip`/`exempt-hash`/other-user exemptions are rejected and ignored
+  by PHP and the ban scorer. It can still view recent scan events
+  (grant/ban from an event), show accounts/freshness, manage manual IP bans
+  (`ban-ip`/`unban-ip`), and run/re-apply the ban analyzer. Start it
+  interactively with `ssh -t jen@192.168.0.100 '~/upload-check'`.

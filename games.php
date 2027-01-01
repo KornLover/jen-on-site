@@ -684,7 +684,7 @@ function handle_upload(array $user): void
     // Heuristic code-similarity matches are warnings (the game still uploads
     // and the flagged lines are recorded in meta.json). Known exploit payload
     // signatures (block_rule_ids) and unreadable/unscannable files fail closed.
-    // SSH-managed exemptions (.rce-exemptions.json) bypass the scan entirely.
+    // The SSH-managed exemption is owner-only (uid 1) and temporary (~5 min).
     $scannedPython = [];
     $scanWarnings = [];
     $exemptPython = 0;

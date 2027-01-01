@@ -321,13 +321,15 @@ function game_rce_exemptions_path(): string
 }
 
 /**
- * Load the SSH-managed upload-check exemption list.
- * Shape: { version, users:[{uid,username,note}], ips:[{ip,note}], hashes:[{sha256,path,note}] }
- * A missing/unreadable file means no exemptions.
+ * Load the SSH-managed upload-check exemption.
+ * Hardened policy: only the owner account (uid 1) can be exempted, and only
+ * for a short temporary window (~5 minutes, set by the SSH applet as
+ * expires_at). IP, username and file-hash exemptions are intentionally
+ * ignored even if present in an old file.
  */
 function game_rce_load_exemptions(): array
 {
-    $out = ['uids' => [], 'usernames' => [], 'ips' => [], 'hashes' => []];
+    $out = ['owner_uid' => '1', 'owner_expires_at' => 0];
     $raw = @file_get_contents(game_rce_exemptions_path());
     if (!is_string($raw) || trim($raw) === '') {
         return $out;
@@ -336,35 +338,18 @@ function game_rce_load_exemptions(): array
     if (!is_array($data)) {
         return $out;
     }
+    $now = time();
     foreach (($data['users'] ?? []) as $entry) {
         if (!is_array($entry)) {
             continue;
         }
         $uid = trim((string)($entry['uid'] ?? ''));
-        if ($uid !== '') {
-            $out['uids'][$uid] = true;
-        }
-        $uname = strtolower(trim((string)($entry['username'] ?? '')));
-        if ($uname !== '') {
-            $out['usernames'][$uname] = true;
-        }
-    }
-    foreach (($data['ips'] ?? []) as $entry) {
-        if (!is_array($entry)) {
+        if ($uid !== '1') {
             continue;
         }
-        $ip = trim((string)($entry['ip'] ?? ''));
-        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP)) {
-            $out['ips'][$ip] = true;
-        }
-    }
-    foreach (($data['hashes'] ?? []) as $entry) {
-        if (!is_array($entry)) {
-            continue;
-        }
-        $hash = strtolower(trim((string)($entry['sha256'] ?? '')));
-        if ($hash !== '') {
-            $out['hashes'][$hash] = true;
+        $expires = $entry['expires_at'] ?? null;
+        if (is_numeric($expires) && (int)$expires > $now) {
+            $out['owner_expires_at'] = max($out['owner_expires_at'], (int)$expires);
         }
     }
     return $out;
@@ -372,17 +357,8 @@ function game_rce_load_exemptions(): array
 
 function game_rce_exemption_reason(array $exemptions, string $uid, string $username, string $ip, string $sha256): string
 {
-    if ($uid !== '' && isset($exemptions['uids'][$uid])) {
-        return 'user';
-    }
-    if ($username !== '' && isset($exemptions['usernames'][strtolower($username)])) {
-        return 'user';
-    }
-    if ($ip !== '' && isset($exemptions['ips'][$ip])) {
-        return 'ip';
-    }
-    if ($sha256 !== '' && isset($exemptions['hashes'][strtolower($sha256)])) {
-        return 'sha256';
+    if ($uid === '1' && ($exemptions['owner_expires_at'] ?? 0) > time()) {
+        return 'owner-temp';
     }
     return '';
 }

@@ -17,8 +17,9 @@ Scoring (defaults, easy to tune below):
       otherwise     -> 1.0x  (unknown account age -> 2.0x)
   * auto-ban when an IP has a blocked payload OR
       score >= 12 with at least 3 warning findings or 2 warning uploads
-  * admin/owner accounts, exempt users, exempt IPs, exempt file hashes and
-    clean/exempt/error events never count
+  * admin/owner accounts (uid 1 / users.owner), clean/exempt/error events
+    never count; the upload-check exemption applet can only grant a temporary
+    owner-only exemption and never shields other accounts/IPs/hashes from bans
   * auto-bans expire after BAN_TTL_HOURS (manual bans via the SSH applet or
     --ban are permanent unless removed)
 
@@ -125,31 +126,14 @@ def freshness_multiplier(age_seconds):
 
 
 def load_exemptions(path: Path) -> dict:
-    raw = load_json(path, {})
-    out = {"uids": set(), "usernames": set(), "ips": set(), "hashes": set()}
-    if not isinstance(raw, dict):
-        return out
-    for entry in raw.get("users", []):
-        if not isinstance(entry, dict):
-            continue
-        uid = str(entry.get("uid") or "").strip()
-        username = str(entry.get("username") or "").strip().lower()
-        if uid:
-            out["uids"].add(uid)
-        if username:
-            out["usernames"].add(username)
-    for entry in raw.get("ips", []):
-        if isinstance(entry, dict):
-            ip = str(entry.get("ip") or "").strip()
-            if valid_ip(ip):
-                out["ips"].add(ip)
-    for entry in raw.get("hashes", []):
-        if isinstance(entry, dict):
-            h = str(entry.get("sha256") or "").strip().lower()
-            if h:
-                out["hashes"].add(h)
-    return out
+    """Hardened policy: no broad exemptions in the ban scorer.
 
+    The only upload-check exemption is a ~5-minute owner (uid 1) scanner
+    bypass stored in .rce-exemptions.json; uid 1/owner is already excluded
+    from scoring below. Old user/IP/hash exemption entries are intentionally
+    ignored so they can never shield another account or IP from a ban.
+    """
+    return {"uids": set(), "usernames": set(), "ips": set(), "hashes": set()}
 
 def load_events(path: Path) -> list:
     events = []
