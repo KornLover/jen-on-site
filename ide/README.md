@@ -91,3 +91,29 @@ unless the textarea gets the same treatment.
   still goes through; exact exploit-payload signatures are blocked.
 - The Game Archive page (`/users/archive.html`) has a **Create a game** button
   that opens this IDE.
+
+## Upload-check exemptions and IP bans (server-side)
+
+- Hidden files inside `uploads/games/` (denied to the web by `.htaccess`):
+  - `.rce-events.jsonl` — append-only audit log of Python upload scans
+    (IP, account, game, path, sha256, warned/blocked rules, findings).
+  - `.rce-exemptions.json` — SSH-managed exemptions by account, IP, or
+    sha256 file hash. Matching uploads skip the RCE scan and are ignored by
+    the auto-ban scorer.
+  - `.rce-ip-bans.json` — active auto/manual IP bans.
+- `rce-ip-ban.py` scores the event log and keeps the managed
+  `# BEGIN RCE-IP-BANS` / `# END RCE-IP-BANS` block in the root `.htaccess`
+  in sync (HTTP 403 for banned IPs). Auto-bans trigger on a blocked exploit
+  signature or enough weighted warnings, with fresh accounts (`users.created`
+  in MongoDB) weighted higher; auto-bans expire after 7 days. Run it with the
+  `~/jenon-api/venv/bin/python3` interpreter so pymongo can read account
+  freshness. Cron runs `--apply-only` after each site pull so a `git checkout`
+  of `.htaccess` never drops active bans.
+- The **upload-check exemption applet** lives outside the web root on the
+  server PC at `/home/jen/upload-check` and is only reachable over SSH as
+  `jen` (no web endpoint/account). Start it interactively with
+  `ssh -t jen@192.168.0.100 '~/upload-check'` or run commands such as
+  `~/upload-check exemptions`, `~/upload-check exempt-user 2`, or
+  `~/upload-check unban-ip 203.0.113.9`. It can view recent scan events and
+  exempt/ban directly from an event, manage account/IP/file-hash exemptions,
+  manage manual IP bans, and run/re-apply the ban analyzer.

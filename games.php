@@ -498,9 +498,13 @@ function build_game_entry(string $ownerDir, string $gameDir): array
     if (is_array($meta['python_scan'] ?? null)) {
         $scanFiles = is_array($meta['python_scan']['files'] ?? null) ? $meta['python_scan']['files'] : [];
         $scanWarnings = 0;
+        $scanExempt = 0;
         foreach ($scanFiles as $scanFile) {
             if (!is_array($scanFile)) {
                 continue;
+            }
+            if (($scanFile['status'] ?? '') === 'exempt') {
+                $scanExempt++;
             }
             if (is_array($scanFile['findings'] ?? null)) {
                 $scanWarnings += count($scanFile['findings']);
@@ -517,6 +521,7 @@ function build_game_entry(string $ownerDir, string $gameDir): array
             'status'     => $scanStatus,
             'files'      => count($scanFiles),
             'warnings'   => $scanWarnings,
+            'exempt'     => $scanExempt,
             'scanner'    => (string)($meta['python_scan']['scanner'] ?? 'python-ast+rce-db'),
             'db_version' => $meta['python_scan']['db_version'] ?? null,
             'scanned_at' => is_int($meta['python_scan']['scanned_at'] ?? null) ? $meta['python_scan']['scanned_at'] : null,
@@ -679,28 +684,108 @@ function handle_upload(array $user): void
     // Heuristic code-similarity matches are warnings (the game still uploads
     // and the flagged lines are recorded in meta.json). Known exploit payload
     // signatures (block_rule_ids) and unreadable/unscannable files fail closed.
+    // SSH-managed exemptions (.rce-exemptions.json) bypass the scan entirely.
     $scannedPython = [];
     $scanWarnings = [];
+    $exemptPython = 0;
+    $exemptions = game_rce_load_exemptions();
+    $clientIp = game_rce_client_ip();
+    $compactFindings = static function (array $findings): array {
+        $out = [];
+        foreach ($findings as $finding) {
+            if (!is_array($finding)) {
+                continue;
+            }
+            $out[] = [
+                'rule_id'  => (string)($finding['rule_id'] ?? 'PY-RCE'),
+                'title'    => (string)($finding['title'] ?? 'suspicious pattern'),
+                'severity' => (string)($finding['severity'] ?? 'high'),
+                'line'     => max(1, (int)($finding['line'] ?? 1)),
+                'excerpt'  => (string)($finding['excerpt'] ?? ''),
+            ];
+            if (count($out) >= 30) {
+                break;
+            }
+        }
+        return $out;
+    };
+    $baseEvent = [
+        'ts'   => time(),
+        'ip'   => $clientIp,
+        'uid'  => (string)$user['uid'],
+        'user' => (string)$user['name'],
+        'game' => $title,
+    ];
+
     foreach ($valid as $item) {
         if (strtolower(pathinfo($item['rel'], PATHINFO_EXTENSION)) !== 'py') {
             continue;
         }
+        $hash = @hash_file('sha256', $item['tmp']);
+        $hash = is_string($hash) ? $hash : '';
+        $exemptReason = game_rce_exemption_reason(
+            $exemptions,
+            (string)$user['uid'],
+            (string)$user['name'],
+            $clientIp,
+            $hash
+        );
+        if ($exemptReason !== '') {
+            $exemptPython++;
+            $scannedPython[] = [
+                'path'          => $item['rel'],
+                'sha256'        => $hash,
+                'status'        => 'exempt',
+                'exempt_reason' => $exemptReason,
+                'scanner'       => 'exemption',
+                'db_version'    => null,
+                'rules_checked' => 0,
+                'findings'      => [],
+                'parse_error'   => '',
+            ];
+            game_rce_log_event($baseEvent + [
+                'path'          => $item['rel'],
+                'sha256'        => $hash,
+                'status'        => 'exempt',
+                'exempt_reason' => $exemptReason,
+                'findings'      => [],
+                'warned'        => [],
+                'blocked'       => [],
+                'parse_error'   => false,
+            ]);
+            continue;
+        }
+
         $scan = game_python_scan_upload($item['tmp']);
         if (empty($scan['ok'])) {
+            game_rce_log_event($baseEvent + [
+                'path'          => $item['rel'],
+                'sha256'        => $hash,
+                'status'        => 'error',
+                'scanner_error' => (string)($scan['error'] ?? 'scanner failed'),
+                'findings'      => [],
+                'warned'        => [],
+                'blocked'       => [],
+                'parse_error'   => false,
+            ]);
             fail(game_python_scan_failure_message($scan, $item['rel']), 422, ['scan' => $scan]);
         }
+
         $warnedFindings = [];
-        $blocked = false;
+        $warnedIds = [];
+        $blockedIds = [];
         foreach (($scan['findings'] ?? []) as $finding) {
             if (!is_array($finding)) {
                 continue;
             }
+            $rid = (string)($finding['rule_id'] ?? 'PY-RCE');
             if (game_python_scan_is_blocked_finding($scan, $finding)) {
-                $blocked = true;
-                break;
+                $blockedIds[] = $rid;
+                continue;
             }
+            $warnedIds[] = $rid;
             $warnedFindings[] = [
-                'rule_id'  => (string)($finding['rule_id'] ?? 'PY-RCE'),
+                'rule_id'  => $rid,
                 'title'    => (string)($finding['title'] ?? 'suspicious pattern'),
                 'severity' => (string)($finding['severity'] ?? 'high'),
                 'cwe'      => (string)($finding['cwe'] ?? ''),
@@ -708,17 +793,27 @@ function handle_upload(array $user): void
                 'excerpt'  => (string)($finding['excerpt'] ?? ''),
             ];
         }
-        if ($blocked) {
+
+        if ($blockedIds) {
+            game_rce_log_event($baseEvent + [
+                'path'        => $item['rel'],
+                'sha256'      => $hash,
+                'status'      => 'blocked',
+                'findings'    => $compactFindings($scan['findings'] ?? []),
+                'warned'      => $warnedIds,
+                'blocked'     => $blockedIds,
+                'parse_error' => !empty($scan['parse_error']),
+            ]);
             fail(game_python_scan_block_message($scan, $item['rel']), 422, ['scan' => $scan]);
         }
+
         foreach (game_python_scan_warning_messages($scan, $item['rel']) as $warning) {
             $scanWarnings[] = $warning;
         }
         $hasWarning = count($warnedFindings) > 0 || !empty($scan['parse_error']);
-        $hash = @hash_file('sha256', $item['tmp']);
         $scannedPython[] = [
             'path'          => $item['rel'],
-            'sha256'        => is_string($hash) ? $hash : '',
+            'sha256'        => $hash,
             'status'        => $hasWarning ? 'warned' : 'passed',
             'scanner'       => (string)$scan['scanner'],
             'db_version'    => $scan['db_version'],
@@ -726,6 +821,16 @@ function handle_upload(array $user): void
             'findings'      => $warnedFindings,
             'parse_error'   => (string)($scan['parse_error'] ?? ''),
         ];
+        game_rce_log_event($baseEvent + [
+            'path'             => $item['rel'],
+            'sha256'           => $hash,
+            'status'           => $hasWarning ? 'warned' : 'clean',
+            'findings'         => $compactFindings($warnedFindings),
+            'warned'           => $warnedIds,
+            'blocked'          => [],
+            'parse_error'      => !empty($scan['parse_error']),
+            'parse_error_text' => (string)($scan['parse_error'] ?? ''),
+        ]);
     }
 
     // ── write ──
@@ -821,6 +926,9 @@ function handle_upload(array $user): void
     ];
     if ($scannedPython) {
         $response['scanned_python'] = count($scannedPython);
+    }
+    if ($exemptPython > 0) {
+        $response['exempt_python'] = $exemptPython;
     }
     if ($scanWarnings) {
         $response['warnings'] = $scanWarnings;

@@ -1226,9 +1226,14 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
       }
       const name = j.game && j.game.title ? j.game.title : title;
       const scanned = Number(j.scanned_python) || 0;
+      const exempt = Number(j.exempt_python) || 0;
+      const scannedOnly = Math.max(0, scanned - exempt);
       const warnings = Array.isArray(j.warnings) ? j.warnings : [];
-      const scanNote = scanned
-        ? ` ${scanned} Python file${scanned === 1 ? "" : "s"} checked by the RCE scanner.`
+      const scanNote = scannedOnly
+        ? ` ${scannedOnly} Python file${scannedOnly === 1 ? "" : "s"} checked by the RCE scanner.`
+        : "";
+      const exemptNote = exempt
+        ? ` ${exempt} Python file${exempt === 1 ? "" : "s"} exempt from the RCE scanner.`
         : "";
       const warnNote = warnings.length
         ? ` ${warnings.length} warning${warnings.length === 1 ? "" : "s"} flagged.`
@@ -1237,7 +1242,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
       for (const warning of warnings) {
         appendConsole("warn", "⚠ " + warning);
       }
-      appendConsole("system", `✓ “${name}” uploaded to the Game Archive (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}).${scanNote}${warnNote} View it on the Archive page.`);
+      appendConsole("system", `✓ “${name}” uploaded to the Game Archive (${uploadable.length} file${uploadable.length === 1 ? "" : "s"}).${scanNote}${exemptNote}${warnNote} View it on the Archive page.`);
     } catch (err) {
       appendConsole("error", err && err.message ? err.message : "Upload failed.");
       statusSaved.textContent = "Upload failed";

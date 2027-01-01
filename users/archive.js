@@ -277,12 +277,17 @@
       }
       const name = j.game && j.game.title ? j.game.title : title;
       const scanned = Number(j.scanned_python) || 0;
-      const scanNote = scanned
-        ? ` ${scanned} Python file${scanned === 1 ? "" : "s"} checked by the RCE scan.`
+      const exempt = Number(j.exempt_python) || 0;
+      const scannedOnly = Math.max(0, scanned - exempt);
+      const scanNote = scannedOnly
+        ? ` ${scannedOnly} Python file${scannedOnly === 1 ? "" : "s"} checked by the RCE scan.`
+        : "";
+      const exemptNote = exempt
+        ? ` ${exempt} Python file${exempt === 1 ? "" : "s"} exempt from the RCE scan.`
         : "";
       const warnings = Array.isArray(j.warnings) ? j.warnings : [];
       const warnNote = warnings.length ? ` ⚠ ${warnings.join(" ")}` : "";
-      setResult(`“${name}” is in the archive!${scanNote}${warnNote}`, false);
+      setResult(`“${name}” is in the archive!${scanNote}${exemptNote}${warnNote}`, false);
       form.reset();
       chosenFiles = [];
       chosenThumb = null;

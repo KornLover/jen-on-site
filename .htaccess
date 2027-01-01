@@ -9,6 +9,11 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTP_HOST} ^www\.jen-on\.top$ [NC]
 RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
 
+# ── RCE upload-scanner IP bans (managed by rce-ip-ban.py) ──
+# BEGIN RCE-IP-BANS
+# No active IP bans.
+# END RCE-IP-BANS
+
 # ── Post uploads: only posts.php may read them ──
 # Direct paths under /uploads/posts/ are never served, even if a per-user
 # .htaccess is missing or overridden. post text/images are only exposed
@@ -55,6 +60,11 @@ Header always set Referrer-Policy "strict-origin-when-cross-origin"
 
 # ── Hide files that shouldn't be served ──
 <FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Scanner source/database and the IP-ban script are server-side only.
+<FilesMatch "^(games-rce-.*\.(py|json)|rce-ip-ban\.py)$">
     Require all denied
 </FilesMatch>
 

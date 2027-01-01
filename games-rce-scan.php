@@ -300,3 +300,105 @@ function game_python_scan_failure_message(array $scan, string $relPath): string
     $err = (string)($scan['error'] ?? 'unknown scan error');
     return 'Python file "' . $relPath . '" could not be scanned: ' . $err;
 }
+
+/* ───────────────────────── exemptions + audit events ───────────────────────── */
+
+const GAME_RCE_EVENTS_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Real client IP (Apache mod_remoteip already resolves Cloudflare's CF-Connecting-IP). */
+function game_rce_client_ip(): string
+{
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+        $ip = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+    }
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
+}
+
+function game_rce_exemptions_path(): string
+{
+    return GAME_ROOT . '/.rce-exemptions.json';
+}
+
+/**
+ * Load the SSH-managed upload-check exemption list.
+ * Shape: { version, users:[{uid,username,note}], ips:[{ip,note}], hashes:[{sha256,path,note}] }
+ * A missing/unreadable file means no exemptions.
+ */
+function game_rce_load_exemptions(): array
+{
+    $out = ['uids' => [], 'usernames' => [], 'ips' => [], 'hashes' => []];
+    $raw = @file_get_contents(game_rce_exemptions_path());
+    if (!is_string($raw) || trim($raw) === '') {
+        return $out;
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        return $out;
+    }
+    foreach (($data['users'] ?? []) as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $uid = trim((string)($entry['uid'] ?? ''));
+        if ($uid !== '') {
+            $out['uids'][$uid] = true;
+        }
+        $uname = strtolower(trim((string)($entry['username'] ?? '')));
+        if ($uname !== '') {
+            $out['usernames'][$uname] = true;
+        }
+    }
+    foreach (($data['ips'] ?? []) as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $ip = trim((string)($entry['ip'] ?? ''));
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP)) {
+            $out['ips'][$ip] = true;
+        }
+    }
+    foreach (($data['hashes'] ?? []) as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $hash = strtolower(trim((string)($entry['sha256'] ?? '')));
+        if ($hash !== '') {
+            $out['hashes'][$hash] = true;
+        }
+    }
+    return $out;
+}
+
+function game_rce_exemption_reason(array $exemptions, string $uid, string $username, string $ip, string $sha256): string
+{
+    if ($uid !== '' && isset($exemptions['uids'][$uid])) {
+        return 'user';
+    }
+    if ($username !== '' && isset($exemptions['usernames'][strtolower($username)])) {
+        return 'user';
+    }
+    if ($ip !== '' && isset($exemptions['ips'][$ip])) {
+        return 'ip';
+    }
+    if ($sha256 !== '' && isset($exemptions['hashes'][strtolower($sha256)])) {
+        return 'sha256';
+    }
+    return '';
+}
+
+/** Append one JSONL audit event (hidden file inside uploads/games, denied by .htaccess). */
+function game_rce_log_event(array $event): void
+{
+    $path = GAME_ROOT . '/.rce-events.jsonl';
+    if (is_file($path) && (int)@filesize($path) > GAME_RCE_EVENTS_MAX_BYTES) {
+        @unlink($path . '.1');
+        @rename($path, $path . '.1');
+    }
+    $line = json_encode($event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($line === false) {
+        return;
+    }
+    @file_put_contents($path, $line . "\n", FILE_APPEND | LOCK_EX);
+    @chmod($path, 0644);
+}
