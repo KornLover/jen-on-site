@@ -83,6 +83,20 @@
   box-shadow: -3px 3px 0 var(--arc-shadow);
 }
 .archive-user--out { color: #8a1538; }
+.archive-hero__side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.archive-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  line-height: 1.1;
+  white-space: nowrap;
+}
 .status-dot {
   width: 10px;
   height: 10px;
