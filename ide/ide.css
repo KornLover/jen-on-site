@@ -215,6 +215,16 @@ body.ide-page {
   border-color: var(--ide-green);
   color: var(--ide-green);
 }
+.ide-btn--code {
+  background: var(--ide-accent-soft);
+  border-color: var(--ide-accent);
+  color: var(--ide-accent);
+}
+.ide-btn--code:hover:not(:disabled) {
+  background: rgba(122, 162, 247, 0.24);
+  border-color: var(--ide-accent);
+  color: var(--ide-accent);
+}
 .ide-btn--primary {
   background: var(--ide-accent);
   border-color: var(--ide-accent);

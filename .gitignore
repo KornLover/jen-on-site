@@ -21,3 +21,22 @@ uploads/posts/*
 uploads/fonts/*
 !uploads/fonts/.gitkeep
 !uploads/fonts/.htaccess
+
+# ── Code projects (stored under uploads/code/<username>:<userid>/<project>) ──
+uploads/code/*
+!uploads/code/.gitkeep
+!uploads/code/.htaccess
+
+# ── Other member uploads (user-first: <username>:<userid>/...) ──
+uploads/drawings/*
+uploads/stickers/*
+uploads/writings/*
+uploads/brushes/*
+!uploads/drawings/.gitkeep
+!uploads/stickers/.gitkeep
+!uploads/writings/.gitkeep
+!uploads/brushes/.gitkeep
+!uploads/drawings/.htaccess
+!uploads/stickers/.htaccess
+!uploads/writings/.htaccess
+!uploads/brushes/.htaccess

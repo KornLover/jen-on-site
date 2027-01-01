@@ -39,7 +39,9 @@
           <button class="ide-btn" id="ideOpenFile" type="button" title="Open files from this device">⇧ Open</button>
           <input type="file" id="ideOpenInput" hidden multiple>
           <button class="ide-btn" id="ideDownload" type="button" title="Download active file">⇩ Download</button>
-          <button class="ide-btn" id="ideSave" type="button" title="Save project in this browser (Ctrl+S)">💾 Save</button>
+          <button class="ide-btn" id="ideSave" type="button" title="Save draft in this browser (Ctrl+S)">💾 Save</button>
+          <button class="ide-btn ide-btn--code" id="ideSaveCode" type="button" title="Save project to uploads/code/username:userid/project">☁ Save to Code</button>
+          <button class="ide-btn" id="ideOpenCode" type="button" title="Open one of your saved projects from uploads/code">⌸ Open Code</button>
           <button class="ide-btn ide-btn--game" id="ideUploadGame" type="button" title="Upload this project to the Game Archive">⇪ Upload to Games</button>
           <span class="ide-topbar__sep" aria-hidden="true"></span>
           <button class="ide-btn ide-btn--toggle" id="ideTogglePreview" type="button" aria-pressed="true" title="Show or hide the preview division">◫ Preview</button>
@@ -59,7 +61,7 @@
           </div>
           <nav class="ide-files" id="ideFiles" aria-label="Files"></nav>
           <div class="ide-sidebar__foot">
-            <span class="ide-sidebar__hint">Saved in this browser only</span>
+            <span class="ide-sidebar__hint" title="Browser draft stays local; cloud saves are stored only in your own upload bucket">Browser draft · Cloud: uploads/code/&lt;username&gt;:&lt;userid&gt;/&lt;project&gt;</span>
             <button class="ide-btn ide-btn--small" id="ideReset" type="button" title="Restore starter project">Reset demo</button>
           </div>
           <div class="ide-splitter ide-splitter--sidebar" id="ideSplitSidebar" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>

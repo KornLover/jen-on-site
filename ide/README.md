@@ -1,8 +1,19 @@
 # Jen-On Code (`/ide/`)
 
-A self-contained, client-side multi-language IDE. No build step, no framework —
-`index.html`, `ide.css`, and `ide.js` are the whole app. Files are saved in
-`localStorage` (`jenIdeProjectV1`) and UI layout preferences in `jenIdeUiV1`.
+A self-contained multi-language IDE. No build step, no framework —
+`index.html`, `ide.css`, and `ide.js` are the whole app. The browser draft and
+layout preferences live in `localStorage` (`jenIdeProjectV1` / `jenIdeUiV1`),
+while cloud projects are stored server-side only in the signed-in member's own
+upload bucket:
+
+```
+uploads/code/<username>:<userid>/<project name>/<relative files...>
+```
+
+That user-first envelope matches every other Jen-On upload type (`games`,
+`posts`, `fonts`, `brushes`, `drawings`, `stickers`, `writings`). Shared
+indexes (`uploads/posts/categories.json`, hidden RCE state files) stay at their
+type root.
 
 ## Languages
 
@@ -20,7 +31,7 @@ Each major section is an element with an `id`, a semantic class, and a
 | Division | Selector | What it is |
 | --- | --- | --- |
 | App shell | `#ideApp.ide-app` | Theme scope + CSS variables |
-| Topbar | `#ideTopbar.ide-topbar` | Brand, file actions, Upload to Games, toggles, Run |
+| Topbar | `#ideTopbar.ide-topbar` | Brand, file actions, Save to Code / Open Code, Upload to Games, toggles, Run |
 | Workspace | `#ideWorkspace.ide-workspace` | CSS grid holding the four panes |
 | Sidebar | `#ideSidebar.ide-sidebar` | Explorer (`#ideFiles`, `#ideFileCount`, `#ideReset`) |
 | Editor | `#ideEditorRegion.ide-editor-region` | Tabs (`#ideTabs`) + editor (`#ideEditor`) |
@@ -31,7 +42,7 @@ Each major section is an element with an `id`, a semantic class, and a
 | Statusbar | `#ideStatusbar.ide-statusbar` | File, language, Ln/Col, size, save state |
 
 Sub-elements use BEM-style classes: `.ide-topbar__brand`, `.ide-topbar__actions`,
-`.ide-btn` (plus `.ide-btn--primary`, `.ide-btn--game`, `.ide-btn--toggle`,
+`.ide-btn` (plus `.ide-btn--primary`, `.ide-btn--game`, `.ide-btn--code`, `.ide-btn--toggle`,
 `.ide-btn--small`), `.ide-sidebar__head`, `.ide-file` / `.ide-file--active`,
 `.ide-file__dot`, `.ide-file__name`, `.ide-file__delete`, `.ide-tab` /
 `.ide-tab--active`, `.ide-console__line--log|info|warn|error|system`.
@@ -79,6 +90,28 @@ The highlight layer and textarea must have identical typography (font, size,
 line-height, padding) so the caret lines up. Style tokens with colors if you
 want to keep alignment; avoid changing font weight/style on individual tokens
 unless the textarea gets the same treatment.
+
+## Code project storage (`code.php`)
+
+- **Save to Code** (`#ideSaveCode`) prompts for a project name and replaces
+  that project in the signed-in member's own folder:
+  `uploads/code/<username>:<userid>/<project name>/`. The owner segment is
+  resolved server-side from `jen_session` via `code.php` (`resolve_user()`),
+  never supplied by the browser.
+- **Open Code** (`#ideOpenCode`) lists only the signed-in member's projects and
+  loads their files through `code.php?action=file` as `text/plain`.
+- Direct web access to `/uploads/code/` is denied by the root `.htaccess` and
+  `uploads/code/.htaccess`; files leave through `code.php` only.
+- Project names and relative paths are sanitized (`code_project_folder()`,
+  `sanitize_code_relpath()`): no traversal, no dotfiles, max 8 path segments.
+  Limits: 128 files, 2 MiB per file, 8 MiB per project, UTF-8 text only.
+- Python `.py` files run through the same staged RCE scanner as Game Archive.
+  Similarity matches are returned as warnings; known exploit payloads are
+  blocked with HTTP 422. Owner-only SSH exemptions apply.
+- API actions: `GET ?action=whoami`, `GET ?action=list`,
+  `GET ?action=file&project=…&path=…`, `POST ?action=save` (multipart fields
+  `project`, `files[]`, `paths[]`).
+- The local `💾 Save` button / Ctrl+S still stores a browser draft only.
 
 ## Games integration
 

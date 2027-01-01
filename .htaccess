@@ -20,6 +20,12 @@ RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
 # through posts.php (feed + image endpoints, which send X-Robots-Tag noindex).
 RewriteRule ^uploads/posts(/|$) - [F,L]
 
+# ── Code projects: only code.php may read/write them ──
+# Layout is strictly user-first: uploads/code/<username>:<userid>/<project>/...
+# Direct paths are never served; files leave the server only through code.php
+# text/plain responses after ownership checks.
+RewriteRule ^uploads/code(/|$) - [F,L]
+
 # ── Never serve dot-directories / repo metadata (e.g. /.git/HEAD, /.env) ──
 # (dotfiles are also denied below; this catches directories like .git;
 #  .well-known stays reachable for future ACME/verification files)
@@ -38,7 +44,7 @@ RewriteCond %{REQUEST_URI} !^/login.html
 RewriteCond %{REQUEST_URI} !^/users/login.html
 RewriteCond %{REQUEST_URI} !^/api/
 # public endpoints: guest feed reads posts.php, ad crawlers read ads.txt/robots
-RewriteCond %{REQUEST_URI} !^/(posts|fonts)\.php$
+RewriteCond %{REQUEST_URI} !^/(posts|fonts|code)\.php$
 RewriteCond %{REQUEST_URI} !^/(ads\.txt|robots\.txt|privacy\.html)$
 # APT repo must stay public: apt has no jen_session cookie, and redirecting
 # InRelease/Packages/.deb to the guest page breaks `apt update/install`.

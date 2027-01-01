@@ -1,6 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
-   JEN-ON CODE — multi-language IDE logic (client-side only)
-   Files are kept in localStorage; preview runs in a sandboxed iframe.
+   JEN-ON CODE — multi-language IDE logic
+   Browser draft lives in localStorage; cloud projects are saved through
+   code.php into uploads/code/<username>:<userid>/<project> and loaded back
+   only for the signed-in owner. Preview runs in a sandboxed iframe.
    ═══════════════════════════════════════════════════════════════════ */
 (() => {
   "use strict";
@@ -8,7 +10,9 @@
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = "jenIdeProjectV1";
   const UI_KEY = "jenIdeUiV1";
+  const CODE_PROJECT_KEY = "jenIdeCodeProjectV1";
   const MAX_FILE_CHARS = 300000;
+  const MAX_CODE_FILES = 128;
   const PYODIDE_VERSION = "0.27.2";
   const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 
@@ -388,6 +392,8 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   const statusSaved = $("ideStatusSaved");
   const runBtn = $("ideRun");
   const uploadGameBtn = $("ideUploadGame");
+  const saveCodeBtn = $("ideSaveCode");
+  const openCodeBtn = $("ideOpenCode");
   const togglePreviewBtn = $("ideTogglePreview");
   const toggleConsoleBtn = $("ideToggleConsole");
 
@@ -1155,7 +1161,7 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
 
   $("ideSave").addEventListener("click", () => {
     if (state.savedTimer) { clearTimeout(state.savedTimer); state.savedTimer = null; }
-    if (saveProject(false)) appendConsole("system", "Project saved in this browser.");
+    if (saveProject(false)) appendConsole("system", "Browser draft saved here. Use “Save to Code” to store it in your upload folder.");
   });
 
   // Files the game archive refuses to store (server-executable extensions).
@@ -1253,6 +1259,209 @@ SELECT id, title FROM posts ORDER BY created_at DESC LIMIT 10;`,
   }
 
   uploadGameBtn.addEventListener("click", uploadProjectToGames);
+
+  /* ── cloud code projects: uploads/code/<username>:<userid>/<project> ── */
+
+  function codeProjectSuggestion() {
+    try {
+      const last = localStorage.getItem(CODE_PROJECT_KEY);
+      if (last) return last;
+    } catch (err) {}
+    const f = activeFile();
+    if (f && f.language === "html") {
+      const titleMatch = f.content.match(/<title[^>]*>([^<]+)<\/title>/i);
+      if (titleMatch && titleMatch[1].trim()) return titleMatch[1].trim().slice(0, 80);
+    }
+    if (f && f.name) return f.name.replace(/\.[^.]+$/, "") || "My Project";
+    return "My Project";
+  }
+
+  async function readCodeJson(r) {
+    const text = await r.text();
+    let j = null;
+    try { j = JSON.parse(text); } catch (err) { j = null; }
+    if (!j) {
+      const html = /^\s*<(!doctype|html)/i.test(text);
+      if (r.status === 401 || html) {
+        throw new Error("Sign in to use cloud Code projects.");
+      }
+      if (/^\s*<\?php/i.test(text)) {
+        throw new Error("Code API is not running — PHP may be disabled on the server.");
+      }
+      throw new Error(`Code request failed (HTTP ${r.status}).`);
+    }
+    return j;
+  }
+
+  function codeErrorFindings(j) {
+    if (j && j.scan && Array.isArray(j.scan.findings)) {
+      for (const finding of j.scan.findings.slice(0, 20)) {
+        const rid = finding.rule_id || "PY-RCE";
+        const line = finding.line ? ` line ${finding.line}` : "";
+        const title = finding.title || "blocked pattern";
+        const excerpt = finding.excerpt ? ` — ${finding.excerpt}` : "";
+        appendConsole("error", `${rid}${line}: ${title}${excerpt}`);
+      }
+    }
+  }
+
+  async function saveProjectToCode() {
+    if (!state.files.length) {
+      appendConsole("error", "Add at least one file before saving to Code.");
+      return;
+    }
+    if (state.files.length > MAX_CODE_FILES) {
+      appendConsole("error", `Code projects can contain at most ${MAX_CODE_FILES} files — remove some files first.`);
+      return;
+    }
+    const raw = window.prompt(
+      "Project name — saves under uploads/code/<username>:<userid>/<project>",
+      codeProjectSuggestion()
+    );
+    if (raw === null) return;
+    const title = raw.trim();
+    if (!title) {
+      appendConsole("error", "Give the project a name first.");
+      return;
+    }
+
+    const fd = new FormData();
+    fd.append("project", title);
+    for (const file of state.files) {
+      const blob = new Blob([file.content], { type: "text/plain;charset=utf-8" });
+      fd.append("files[]", blob, file.name.split("/").pop() || "file.txt");
+      fd.append("paths[]", file.name);
+    }
+
+    saveCodeBtn.disabled = true;
+    appendConsole("system", `Saving “${title}” to your Code upload folder…`);
+    try {
+      const r = await fetch("/code.php?action=save", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+      const j = await readCodeJson(r);
+      if (!r.ok || !j.ok) {
+        codeErrorFindings(j);
+        throw new Error(j.error || `Save failed (HTTP ${r.status}).`);
+      }
+      const project = j.project || title;
+      try { localStorage.setItem(CODE_PROJECT_KEY, project); } catch (err) {}
+      const scanned = Number(j.scanned_python) || 0;
+      const exempt = Number(j.exempt_python) || 0;
+      const scannedOnly = Math.max(0, scanned - exempt);
+      const warnings = Array.isArray(j.warnings) ? j.warnings : [];
+      const count = Number(j.file_count) || state.files.length;
+      const dest = String(j.dest || `uploads/code/${j.owner || "<you>"}/${project}`).replace(/\/+$/, "");
+      statusSaved.classList.remove("is-error");
+      statusSaved.textContent = warnings.length ? "Saved with warnings" : "Saved to Code";
+      for (const warning of warnings) appendConsole("warn", "⚠ " + warning);
+      appendConsole(
+        "system",
+        `✓ “${project}” saved to ${dest}/ (${count} file${count === 1 ? "" : "s"}).` +
+        (scannedOnly ? ` ${scannedOnly} Python file${scannedOnly === 1 ? "" : "s"} checked by the RCE scanner.` : "") +
+        (exempt ? ` ${exempt} Python file${exempt === 1 ? "" : "s"} exempt from the RCE scanner.` : "") +
+        (warnings.length ? ` ${warnings.length} warning${warnings.length === 1 ? "" : "s"} flagged.` : "")
+      );
+    } catch (err) {
+      statusSaved.textContent = "Code save failed";
+      statusSaved.classList.add("is-error");
+      appendConsole("error", err && err.message ? err.message : "Save failed.");
+    } finally {
+      saveCodeBtn.disabled = false;
+    }
+  }
+
+  async function openProjectFromCode() {
+    openCodeBtn.disabled = true;
+    appendConsole("system", "Loading your saved Code projects…");
+    try {
+      const r = await fetch("/code.php?action=list", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      const j = await readCodeJson(r);
+      if (!r.ok || !j.ok) {
+        throw new Error(j.error || `Could not list projects (HTTP ${r.status}).`);
+      }
+      const projects = Array.isArray(j.projects) ? j.projects : [];
+      const baseDest = String(j.dest || "uploads/code").replace(/\/+$/, "");
+      if (!projects.length) {
+        appendConsole("system", `No saved Code projects in ${baseDest}/ yet — use “Save to Code” first.`);
+        return;
+      }
+      const lines = projects.slice(0, 60).map((p, i) => {
+        const count = Array.isArray(p.files) ? p.files.length : 0;
+        const when = p.updated ? ` · ${new Date(p.updated * 1000).toLocaleString()}` : "";
+        return `${i + 1}. ${p.project} (${count} file${count === 1 ? "" : "s"}${when})`;
+      });
+      const pick = window.prompt(`Open which Code project? Enter a number:\n\n${lines.join("\n")}`, "1");
+      if (pick === null) return;
+      const idx = Number(pick.trim()) - 1;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= projects.length) {
+        appendConsole("error", "Invalid project number.");
+        return;
+      }
+      const chosen = projects[idx];
+      const entries = Array.isArray(chosen.files) ? chosen.files : [];
+      if (!entries.length) {
+        appendConsole("error", `“${chosen.project}” has no saved files.`);
+        return;
+      }
+      if (state.files.length && !window.confirm(
+        `Replace the current editor contents with “${chosen.project}”? Your browser draft will be replaced (save locally first if needed).`
+      )) {
+        return;
+      }
+
+      const loaded = [];
+      for (const entry of entries) {
+        const rel = String(entry.path || entry.name || "");
+        const url = "/code.php?action=file&project=" + encodeURIComponent(chosen.project) +
+          "&path=" + encodeURIComponent(rel);
+        const fr = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/plain" } });
+        if (!fr.ok) {
+          const txt = await fr.text();
+          let msg = "";
+          try { const jj = JSON.parse(txt); msg = jj.error || ""; } catch (err) {}
+          throw new Error(msg || `Could not read ${rel} (HTTP ${fr.status}).`);
+        }
+        const content = await fr.text();
+        if (content.length > MAX_FILE_CHARS) {
+          appendConsole("warn", `⚠ ${rel} was truncated to ${MAX_FILE_CHARS.toLocaleString()} chars in the editor.`);
+        }
+        loaded.push({
+          id: loaded.length + 1,
+          name: rel || entry.name || "untitled.txt",
+          language: detectLanguage(rel || entry.name),
+          content: content.slice(0, MAX_FILE_CHARS),
+        });
+      }
+
+      state.files = loaded;
+      state.nextId = loaded.length + 1;
+      state.openTabs = [];
+      state.activeId = null;
+      try { localStorage.setItem(CODE_PROJECT_KEY, chosen.project); } catch (err) {}
+      selectFile(loaded[0].id);
+      statusSaved.classList.remove("is-error");
+      statusSaved.textContent = "Opened from Code";
+      appendConsole(
+        "system",
+        `✓ Opened “${chosen.project}” from ${baseDest}/${chosen.project}/ (${loaded.length} file${loaded.length === 1 ? "" : "s"}).`
+      );
+    } catch (err) {
+      statusSaved.textContent = "Code open failed";
+      statusSaved.classList.add("is-error");
+      appendConsole("error", err && err.message ? err.message : "Could not open project.");
+    } finally {
+      openCodeBtn.disabled = false;
+    }
+  }
+
+  saveCodeBtn.addEventListener("click", saveProjectToCode);
+  openCodeBtn.addEventListener("click", openProjectFromCode);
 
   $("ideReset").addEventListener("click", () => {
     if (!window.confirm("Restore the starter project? Your local edits will be replaced.")) return;

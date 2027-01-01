@@ -1,0 +1,4 @@
+# Code projects are readable only through /code.php (signed-in owner check).
+# Direct paths under /uploads/code are denied here and in the root .htaccess.
+Options -Indexes -ExecCGI
+Require all denied
