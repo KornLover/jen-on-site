@@ -393,8 +393,9 @@ def active_ban_ips(bans: dict, now: float) -> list:
 
 
 def render_htaccess_block(ips: list) -> str:
-    lines = [BEGIN_MARKER, BLOCK_HEADER]
+    lines = [BEGIN_MARKER]
     if ips:
+        lines.append(BLOCK_HEADER)
         for idx, ip in enumerate(ips):
             cond = f"RewriteCond %{{REMOTE_ADDR}} ^{re.escape(ip)}$"
             if idx < len(ips) - 1:
