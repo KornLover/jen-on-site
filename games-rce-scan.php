@@ -305,14 +305,92 @@ function game_python_scan_failure_message(array $scan, string $relPath): string
 
 const GAME_RCE_EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Real client IP (Apache mod_remoteip already resolves Cloudflare's CF-Connecting-IP). */
+/** True when an IP is inside Cloudflare's published edge ranges. */
+function game_rce_is_cloudflare_ip(string $ip): bool
+{
+    static $v4 = [
+        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+        '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+        '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+        '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+    ];
+    static $v6 = [
+        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+        '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+    ];
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        $ipLong = ip2long($ip);
+        if ($ipLong === false) {
+            return false;
+        }
+        foreach ($v4 as $cidr) {
+            [$net, $bits] = explode('/', $cidr);
+            $netLong = ip2long($net);
+            $bits = (int)$bits;
+            $mask = $bits === 0 ? 0 : ((-1 << (32 - $bits)) & 0xFFFFFFFF);
+            if (($ipLong & $mask) === ($netLong & $mask)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $ipBin = inet_pton($ip);
+        if ($ipBin === false) {
+            return false;
+        }
+        foreach ($v6 as $cidr) {
+            [$net, $bits] = explode('/', $cidr);
+            $netBin = inet_pton($net);
+            if ($netBin === false) {
+                continue;
+            }
+            $bits = (int)$bits;
+            $fullBytes = intdiv($bits, 8);
+            $rem = $bits % 8;
+            if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($netBin, 0, $fullBytes)) {
+                continue;
+            }
+            if ($rem > 0) {
+                $mask = (0xFF << (8 - $rem)) & 0xFF;
+                if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($netBin[$fullBytes]) & $mask)) {
+                    continue;
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+function game_rce_is_loopback_ip(string $ip): bool
+{
+    if ($ip === '::1') {
+        return true;
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && str_starts_with($ip, '127.')) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Real client IP for audit/ban logs.
+ *
+ * Prefer REMOTE_ADDR. Trust CF-Connecting-IP only when the TCP peer is a
+ * Cloudflare edge IP (or local cloudflared/loopback), so direct-origin clients
+ * cannot spoof their logged IP with a forged header. Apache mod_remoteip, once
+ * the remoteip conf is enabled, already resolves REMOTE_ADDR to the real IP.
+ */
 function game_rce_client_ip(): string
 {
-    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
-    if (!filter_var($ip, FILTER_VALIDATE_IP)) {
-        $ip = (string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+    $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $cf = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+    if (filter_var($cf, FILTER_VALIDATE_IP)
+        && (game_rce_is_cloudflare_ip($remote) || game_rce_is_loopback_ip($remote))) {
+        return $cf;
     }
-    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
+    return filter_var($remote, FILTER_VALIDATE_IP) ? $remote : '';
 }
 
 function game_rce_exemptions_path(): string
