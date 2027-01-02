@@ -9,6 +9,9 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTP_HOST} ^www\.jen-on\.top$ [NC]
 RewriteRule ^ https://jen-on.top%{REQUEST_URI} [L,R=301]
 
+# ── Public NeoAxo Revelations instance download (streamed split zip) ──
+RewriteRule ^downloads/NeoAxo-Revelations-Emerald-Instance\.zip$ /downloads/neoaxo-download.php [L]
+
 # ── RCE upload-scanner IP bans (managed by rce-ip-ban.py) ──
 # BEGIN RCE-IP-BANS
 # No active IP bans.
@@ -49,6 +52,8 @@ RewriteCond %{REQUEST_URI} !^/(ads\.txt|robots\.txt|privacy\.html)$
 # APT repo must stay public: apt has no jen_session cookie, and redirecting
 # InRelease/Packages/.deb to the guest page breaks `apt update/install`.
 RewriteCond %{REQUEST_URI} !^/apt(/|$)
+# NeoAxo download endpoint must stay public for Emerald's Import Custom TU.
+RewriteCond %{REQUEST_URI} !^/downloads(/|$)
 RewriteCond %{REQUEST_URI} !\.(css|js|png|jpg|jpeg|ico|mp4|svg|woff|woff2)$
 RewriteRule ^ /guests/posts.html [L,R=302]
 
